@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("resource not found")
-	ErrAlreadyExists = errors.New("resource already exists")
-	ErrConflict      = errors.New("resource conflict: version mismatch")
+	ErrNotFound       = errors.New("resource not found")
+	ErrAlreadyExists  = errors.New("resource already exists")
+	ErrConflict       = errors.New("resource conflict: version mismatch")
+	ErrImmutableField = errors.New("immutable service field cannot be changed")
 )
 
 type Resource interface {
@@ -248,6 +249,138 @@ func (r *NodeRegistry) ListNodes() (*NodeList, error) {
 	}
 	return &NodeList{
 		TypeMeta: TypeMeta{Kind: "NodeList", APIVersion: "v1"},
+		Metadata: ListMeta{ResourceVersion: r.store.Revision()},
+		Items:    items,
+	}, nil
+}
+
+type ServiceRegistry struct {
+	*Registry[*Service]
+	vip *VIPAllocator
+}
+
+func NewServiceRegistry(store *kv.KVStore, vip *VIPAllocator) *ServiceRegistry {
+	if vip == nil {
+		vip, _ = NewVIPAllocator("10.96.0.0/16")
+	}
+	sr := &ServiceRegistry{
+		Registry: NewRegistry(store, "services", true, ValidateService, DefaultService),
+		vip:      vip,
+	}
+	// Seed VIPAllocator with ClusterIPs from any existing Services in the store.
+	if existing, err := sr.List(""); err == nil {
+		for _, svc := range existing {
+			if svc != nil && svc.Spec.ClusterIP != "" {
+				_ = sr.vip.AllocateIP(svc.Spec.ClusterIP)
+			}
+		}
+	}
+	return sr
+}
+
+func (r *ServiceRegistry) Create(svc *Service) (*Service, error) {
+	if svc == nil {
+		return r.Registry.Create(svc)
+	}
+
+	if svc.Spec.ClusterIP == "" {
+		ip, err := r.vip.Allocate()
+		if err != nil {
+			return nil, err
+		}
+		svc.Spec.ClusterIP = ip
+	} else {
+		if err := r.vip.AllocateIP(svc.Spec.ClusterIP); err != nil {
+			return nil, err
+		}
+	}
+
+	created, err := r.Registry.Create(svc)
+	if err != nil {
+		_ = r.vip.Release(svc.Spec.ClusterIP)
+		return nil, err
+	}
+	return created, nil
+}
+
+func (r *ServiceRegistry) Update(svc *Service) (*Service, error) {
+	if svc == nil {
+		return r.Registry.Update(svc)
+	}
+	ns := svc.Metadata.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	existing, err := r.Get(ns, svc.Metadata.Name)
+	if err != nil {
+		return nil, err
+	}
+	if svc.Spec.ClusterIP != "" && svc.Spec.ClusterIP != existing.Spec.ClusterIP {
+		return nil, fmt.Errorf("%w: spec.clusterIP", ErrImmutableField)
+	}
+	if svc.Spec.DomainName != "" && svc.Spec.DomainName != existing.Spec.DomainName {
+		return nil, fmt.Errorf("%w: spec.domainName", ErrImmutableField)
+	}
+	svc.Spec.ClusterIP = existing.Spec.ClusterIP
+	svc.Spec.DomainName = existing.Spec.DomainName
+	return r.Registry.Update(svc)
+}
+
+func (r *ServiceRegistry) Delete(ns, name string) error {
+	existing, err := r.Get(ns, name)
+	if err != nil {
+		return err
+	}
+	if err := r.Registry.Delete(ns, name); err != nil {
+		return err
+	}
+	if existing.Spec.ClusterIP != "" {
+		_ = r.vip.Release(existing.Spec.ClusterIP)
+	}
+	return nil
+}
+
+func (r *ServiceRegistry) ListServices(ns string) (*ServiceList, error) {
+	svcs, err := r.List(ns)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Service, 0, len(svcs))
+	for _, s := range svcs {
+		if s != nil {
+			items = append(items, *s)
+		}
+	}
+	return &ServiceList{
+		TypeMeta: TypeMeta{Kind: "ServiceList", APIVersion: "v1"},
+		Metadata: ListMeta{ResourceVersion: r.store.Revision()},
+		Items:    items,
+	}, nil
+}
+
+type EndpointsRegistry struct {
+	*Registry[*Endpoints]
+}
+
+func NewEndpointsRegistry(store *kv.KVStore) *EndpointsRegistry {
+	return &EndpointsRegistry{
+		Registry: NewRegistry(store, "endpoints", true, ValidateEndpoints, DefaultEndpoints),
+	}
+}
+
+func (r *EndpointsRegistry) ListEndpoints(ns string) (*EndpointsList, error) {
+	eps, err := r.List(ns)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Endpoints, 0, len(eps))
+	for _, e := range eps {
+		if e != nil {
+			items = append(items, *e)
+		}
+	}
+	return &EndpointsList{
+		TypeMeta: TypeMeta{Kind: "EndpointsList", APIVersion: "v1"},
 		Metadata: ListMeta{ResourceVersion: r.store.Revision()},
 		Items:    items,
 	}, nil

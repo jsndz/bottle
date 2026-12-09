@@ -3,6 +3,7 @@ package apiserver
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 )
 
 var (
@@ -17,6 +18,11 @@ var (
 	ErrNegativeCPU           = errors.New("node capacity CPU cannot be negative")
 	ErrNegativeMemory        = errors.New("node capacity memory cannot be negative")
 	ErrInvalidPhase          = errors.New("invalid pod phase")
+	ErrServiceSelectorEmpty  = errors.New("service spec.selector is required")
+	ErrInvalidPort           = errors.New("service spec.port must be between 1 and 65535")
+	ErrInvalidTargetPort     = errors.New("service spec.targetPort must be between 1 and 65535")
+	ErrInvalidClusterIP      = errors.New("service spec.clusterIP must be a valid IPv4 address")
+	ErrInvalidEndpointSubset = errors.New("endpoints subset must be a valid IPv4:port")
 )
 
 func isValidName(s string) bool {
@@ -36,18 +42,25 @@ func isValidName(s string) bool {
 	return true
 }
 
+func validateNamespacedMetadata(meta Metadata) error {
+	if meta.Name == "" {
+		return ErrNameRequired
+	}
+	if !isValidName(meta.Name) {
+		return ErrNameInvalid
+	}
+	if meta.Namespace != "" && !isValidName(meta.Namespace) {
+		return ErrNamespaceInvalid
+	}
+	return nil
+}
+
 func ValidatePod(pod *Pod) error {
 	if pod == nil {
 		return errors.New("pod cannot be nil")
 	}
-	if pod.Metadata.Name == "" {
-		return ErrNameRequired
-	}
-	if !isValidName(pod.Metadata.Name) {
-		return ErrNameInvalid
-	}
-	if pod.Metadata.Namespace != "" && !isValidName(pod.Metadata.Namespace) {
-		return ErrNamespaceInvalid
+	if err := validateNamespacedMetadata(pod.Metadata); err != nil {
+		return err
 	}
 	if len(pod.Spec.Containers) == 0 {
 		return ErrNoContainers
@@ -132,4 +145,81 @@ func DefaultNode(node *Node) {
 		node.TypeMeta.APIVersion = "v1"
 	}
 	node.Metadata.Namespace = ""
+}
+
+func ValidateService(svc *Service) error {
+	if svc == nil {
+		return errors.New("service cannot be nil")
+	}
+	if err := validateNamespacedMetadata(svc.Metadata); err != nil {
+		return err
+	}
+	if svc.Spec.Selector == "" {
+		return ErrServiceSelectorEmpty
+	}
+	if svc.Spec.Port < 1 || svc.Spec.Port > 65535 {
+		return ErrInvalidPort
+	}
+	if svc.Spec.TargetPort != 0 && (svc.Spec.TargetPort < 1 || svc.Spec.TargetPort > 65535) {
+		return ErrInvalidTargetPort
+	}
+	if svc.Spec.ClusterIP != "" {
+		ip, err := netip.ParseAddr(svc.Spec.ClusterIP)
+		if err != nil || !ip.Is4() {
+			return fmt.Errorf("%w: %q", ErrInvalidClusterIP, svc.Spec.ClusterIP)
+		}
+	}
+	return nil
+}
+
+func DefaultService(svc *Service) {
+	if svc == nil {
+		return
+	}
+	if svc.TypeMeta.Kind == "" {
+		svc.TypeMeta.Kind = "Service"
+	}
+	if svc.TypeMeta.APIVersion == "" {
+		svc.TypeMeta.APIVersion = "v1"
+	}
+	if svc.Metadata.Namespace == "" {
+		svc.Metadata.Namespace = "default"
+	}
+	if svc.Spec.TargetPort == 0 && svc.Spec.Port > 0 {
+		svc.Spec.TargetPort = svc.Spec.Port
+	}
+	if svc.Spec.DomainName == "" && svc.Metadata.Name != "" {
+		svc.Spec.DomainName = fmt.Sprintf("%s.%s.svc.bottle", svc.Metadata.Name, svc.Metadata.Namespace)
+	}
+}
+
+func ValidateEndpoints(ep *Endpoints) error {
+	if ep == nil {
+		return errors.New("endpoints cannot be nil")
+	}
+	if err := validateNamespacedMetadata(ep.Metadata); err != nil {
+		return err
+	}
+	for _, subset := range ep.Subsets {
+		ap, err := netip.ParseAddrPort(subset)
+		if err != nil || !ap.Addr().Is4() || ap.Port() == 0 {
+			return fmt.Errorf("%w: %q", ErrInvalidEndpointSubset, subset)
+		}
+	}
+	return nil
+}
+
+func DefaultEndpoints(ep *Endpoints) {
+	if ep == nil {
+		return
+	}
+	if ep.TypeMeta.Kind == "" {
+		ep.TypeMeta.Kind = "Endpoints"
+	}
+	if ep.TypeMeta.APIVersion == "" {
+		ep.TypeMeta.APIVersion = "v1"
+	}
+	if ep.Metadata.Namespace == "" {
+		ep.Metadata.Namespace = "default"
+	}
 }

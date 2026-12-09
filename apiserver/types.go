@@ -175,3 +175,51 @@ type PodStatusUpdate struct {
 	PodIP     string `json:"podIP,omitempty"`
 	StartTime int64  `json:"startTime,omitempty"`
 }
+
+type ServiceSpec struct {
+	ClusterIP  string `json:"clusterIP,omitempty"`
+	DomainName string `json:"domainName,omitempty"`
+	Selector   string `json:"selector"`
+	Port       int    `json:"port"`
+	TargetPort int    `json:"targetPort,omitempty"`
+}
+
+type Service struct {
+	TypeMeta TypeMeta    `json:"typeMeta"`
+	Metadata Metadata    `json:"metadata"`
+	Spec     ServiceSpec `json:"spec"`
+}
+
+func (s *Service) GetMetaData() *Metadata {
+	return &s.Metadata
+}
+
+func (s *Service) GetTypeMeta() *TypeMeta {
+	return &s.TypeMeta
+}
+
+type ServiceList struct {
+	TypeMeta TypeMeta  `json:"typeMeta"`
+	Metadata ListMeta  `json:"metadata"`
+	Items    []Service `json:"items"`
+}
+
+type Endpoints struct {
+	TypeMeta TypeMeta `json:"typeMeta"`
+	Metadata Metadata `json:"metadata"`
+	Subsets  []string `json:"subsets,omitempty"`
+}
+
+func (e *Endpoints) GetMetaData() *Metadata {
+	return &e.Metadata
+}
+
+func (e *Endpoints) GetTypeMeta() *TypeMeta {
+	return &e.TypeMeta
+}
+
+type EndpointsList struct {
+	TypeMeta TypeMeta    `json:"typeMeta"`
+	Metadata ListMeta    `json:"metadata"`
+	Items    []Endpoints `json:"items"`
+}

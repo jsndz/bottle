@@ -28,6 +28,10 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusConflict
 	case errors.Is(err, ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, ErrImmutableField):
+		status = http.StatusConflict
+	case errors.Is(err, ErrVIPInUse):
+		status = http.StatusConflict
 	}
 	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
@@ -166,6 +170,158 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := s.nodes.Delete("", name); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleCreateService(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	var svc Service
+	if err := json.NewDecoder(r.Body).Decode(&svc); err != nil {
+		writeError(w, err)
+		return
+	}
+	if svc.Metadata.Namespace == "" {
+		svc.Metadata.Namespace = ns
+	}
+	if svc.Metadata.Namespace != ns {
+		writeError(w, errors.New("metadata.namespace does not match url namespace"))
+		return
+	}
+	created, err := s.services.Create(&svc)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleGetService(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	svc, err := s.services.Get(ns, name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, svc)
+}
+
+func (s *Server) handleListOrWatchServices(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	if r.URL.Query().Get("watch") == "true" {
+		s.streamWatch(w, r, s.services.KeyPrefix(ns))
+		return
+	}
+	list, err := s.services.ListServices(ns)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleUpdateService(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	var svc Service
+	if err := json.NewDecoder(r.Body).Decode(&svc); err != nil {
+		writeError(w, err)
+		return
+	}
+	svc.Metadata.Name = name
+	svc.Metadata.Namespace = ns
+
+	updated, err := s.services.Update(&svc)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleDeleteService(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	if err := s.services.Delete(ns, name); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleCreateEndpoints(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	var ep Endpoints
+	if err := json.NewDecoder(r.Body).Decode(&ep); err != nil {
+		writeError(w, err)
+		return
+	}
+	if ep.Metadata.Namespace == "" {
+		ep.Metadata.Namespace = ns
+	}
+	if ep.Metadata.Namespace != ns {
+		writeError(w, errors.New("metadata.namespace does not match url namespace"))
+		return
+	}
+	created, err := s.endpoints.Create(&ep)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleGetEndpoints(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	ep, err := s.endpoints.Get(ns, name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ep)
+}
+
+func (s *Server) handleListOrWatchEndpoints(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	if r.URL.Query().Get("watch") == "true" {
+		s.streamWatch(w, r, s.endpoints.KeyPrefix(ns))
+		return
+	}
+	list, err := s.endpoints.ListEndpoints(ns)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleUpdateEndpoints(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	var ep Endpoints
+	if err := json.NewDecoder(r.Body).Decode(&ep); err != nil {
+		writeError(w, err)
+		return
+	}
+	ep.Metadata.Name = name
+	ep.Metadata.Namespace = ns
+
+	updated, err := s.endpoints.Update(&ep)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleDeleteEndpoints(w http.ResponseWriter, r *http.Request) {
+	ns := r.PathValue("ns")
+	name := r.PathValue("name")
+	if err := s.endpoints.Delete(ns, name); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -565,6 +721,142 @@ func (s *Server) RegisterRPC(rpcserver *rpc.Server) {
 	rpcserver.Handler.AddHandler("node.get", s.handleGetNodeRPC, nil)
 	rpcserver.Handler.AddHandler("node.list", s.handleListNodeRPC, nil)
 	rpcserver.Handler.AddHandler("node.update", s.handleUpdateNodeRPC, nil)
+	rpcserver.Handler.AddHandler("service.create", s.handleCreateServiceRPC, nil)
+	rpcserver.Handler.AddHandler("service.get", s.handleGetServiceRPC, nil)
+	rpcserver.Handler.AddHandler("service.list", s.handleListServiceRPC, nil)
+	rpcserver.Handler.AddHandler("service.update", s.handleUpdateServiceRPC, nil)
+	rpcserver.Handler.AddHandler("service.delete", s.handleDeleteServiceRPC, nil)
+	rpcserver.Handler.AddHandler("endpoints.create", s.handleCreateEndpointsRPC, nil)
+	rpcserver.Handler.AddHandler("endpoints.get", s.handleGetEndpointsRPC, nil)
+	rpcserver.Handler.AddHandler("endpoints.list", s.handleListEndpointsRPC, nil)
+	rpcserver.Handler.AddHandler("endpoints.update", s.handleUpdateEndpointsRPC, nil)
+	rpcserver.Handler.AddHandler("endpoints.delete", s.handleDeleteEndpointsRPC, nil)
+}
+
+func parseNamespacedRPCKey(payload []byte) (string, string) {
+	var req struct {
+		Namespace string `json:"namespace"`
+		Name      string `json:"name"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil || req.Name == "" {
+		parts := strings.Split(strings.Trim(string(payload), "/"), "/")
+		if len(parts) >= 2 {
+			req.Namespace = parts[0]
+			req.Name = parts[1]
+		} else if len(parts) == 1 {
+			req.Name = parts[0]
+		}
+	}
+	if req.Namespace == "" {
+		req.Namespace = "default"
+	}
+	return req.Namespace, req.Name
+}
+
+func marshalRPCResponse(m *proto.Message, v any) *proto.Message {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return rpc.NewUnaryResponse(m, data, "")
+}
+
+func (s *Server) handleCreateServiceRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	var svc Service
+	if err := json.Unmarshal(m.Payload, &svc); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	created, err := s.services.Create(&svc)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, created)
+}
+
+func (s *Server) handleGetServiceRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	ns, name := parseNamespacedRPCKey(m.Payload)
+	svc, err := s.services.Get(ns, name)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, svc)
+}
+
+func (s *Server) handleListServiceRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	list, err := s.services.ListServices(string(m.Payload))
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, list)
+}
+
+func (s *Server) handleUpdateServiceRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	var svc Service
+	if err := json.Unmarshal(m.Payload, &svc); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	updated, err := s.services.Update(&svc)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, updated)
+}
+
+func (s *Server) handleDeleteServiceRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	ns, name := parseNamespacedRPCKey(m.Payload)
+	if err := s.services.Delete(ns, name); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return rpc.NewUnaryResponse(m, []byte(`{"status":"deleted"}`), "")
+}
+
+func (s *Server) handleCreateEndpointsRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	var ep Endpoints
+	if err := json.Unmarshal(m.Payload, &ep); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	created, err := s.endpoints.Create(&ep)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, created)
+}
+
+func (s *Server) handleGetEndpointsRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	ns, name := parseNamespacedRPCKey(m.Payload)
+	ep, err := s.endpoints.Get(ns, name)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, ep)
+}
+
+func (s *Server) handleListEndpointsRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	list, err := s.endpoints.ListEndpoints(string(m.Payload))
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, list)
+}
+
+func (s *Server) handleUpdateEndpointsRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	var ep Endpoints
+	if err := json.Unmarshal(m.Payload, &ep); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	updated, err := s.endpoints.Update(&ep)
+	if err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return marshalRPCResponse(m, updated)
+}
+
+func (s *Server) handleDeleteEndpointsRPC(ctx context.Context, m *proto.Message) *proto.Message {
+	ns, name := parseNamespacedRPCKey(m.Payload)
+	if err := s.endpoints.Delete(ns, name); err != nil {
+		return rpc.NewUnaryResponse(m, nil, err.Error())
+	}
+	return rpc.NewUnaryResponse(m, []byte(`{"status":"deleted"}`), "")
 }
 
 func RegisterAPIRPC(rpcserver *rpc.Server, server *Server) {

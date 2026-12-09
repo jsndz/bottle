@@ -12,14 +12,19 @@ type Server struct {
 	httpServer *http.Server
 	pods       *PodRegistry
 	nodes      *NodeRegistry
+	services   *ServiceRegistry
+	endpoints  *EndpointsRegistry
 	hub        *watch.WatchHub
 }
 
 func NewServer(addr string, store *kv.KVStore, hub *watch.WatchHub) *Server {
+	vip, _ := NewVIPAllocator("10.96.0.0/16")
 	s := &Server{
-		pods:  NewPodRegistry(store),
-		nodes: NewNodeRegistry(store),
-		hub:   hub,
+		pods:      NewPodRegistry(store),
+		nodes:     NewNodeRegistry(store),
+		services:  NewServiceRegistry(store, vip),
+		endpoints: NewEndpointsRegistry(store),
+		hub:       hub,
 	}
 
 	mux := http.NewServeMux()
@@ -45,6 +50,18 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListOrWatchNodes)
 	mux.HandleFunc("PUT /api/v1/nodes/{name}", s.handleUpdateNode)
 	mux.HandleFunc("DELETE /api/v1/nodes/{name}", s.handleDeleteNode)
+
+	mux.HandleFunc("POST /api/v1/namespaces/{ns}/services", s.handleCreateService)
+	mux.HandleFunc("GET /api/v1/namespaces/{ns}/services/{name}", s.handleGetService)
+	mux.HandleFunc("GET /api/v1/namespaces/{ns}/services", s.handleListOrWatchServices)
+	mux.HandleFunc("PUT /api/v1/namespaces/{ns}/services/{name}", s.handleUpdateService)
+	mux.HandleFunc("DELETE /api/v1/namespaces/{ns}/services/{name}", s.handleDeleteService)
+
+	mux.HandleFunc("POST /api/v1/namespaces/{ns}/endpoints", s.handleCreateEndpoints)
+	mux.HandleFunc("GET /api/v1/namespaces/{ns}/endpoints/{name}", s.handleGetEndpoints)
+	mux.HandleFunc("GET /api/v1/namespaces/{ns}/endpoints", s.handleListOrWatchEndpoints)
+	mux.HandleFunc("PUT /api/v1/namespaces/{ns}/endpoints/{name}", s.handleUpdateEndpoints)
+	mux.HandleFunc("DELETE /api/v1/namespaces/{ns}/endpoints/{name}", s.handleDeleteEndpoints)
 }
 
 func (s *Server) Start() error {
@@ -61,4 +78,12 @@ func (s *Server) Pods() *PodRegistry {
 
 func (s *Server) Nodes() *NodeRegistry {
 	return s.nodes
+}
+
+func (s *Server) Services() *ServiceRegistry {
+	return s.services
+}
+
+func (s *Server) Endpoints() *EndpointsRegistry {
+	return s.endpoints
 }

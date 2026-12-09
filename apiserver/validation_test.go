@@ -178,3 +178,123 @@ func TestDefaultNode(t *testing.T) {
 		t.Fatalf("expected empty namespace for node, got %q", node.Metadata.Namespace)
 	}
 }
+
+func TestValidateServiceSuccess(t *testing.T) {
+	svc := &Service{
+		Metadata: Metadata{Name: "web", Namespace: "default"},
+		Spec: ServiceSpec{
+			ClusterIP:  "10.96.0.10",
+			DomainName: "web.default.svc.bottle",
+			Selector:   "app=web",
+			Port:       80,
+			TargetPort: 8080,
+		},
+	}
+	if err := ValidateService(svc); err != nil {
+		t.Fatalf("expected valid service, got: %v", err)
+	}
+}
+
+func TestValidateServiceFailures(t *testing.T) {
+	if err := ValidateService(nil); err == nil {
+		t.Fatal("expected error for nil service")
+	}
+
+	if err := ValidateService(&Service{}); !errors.Is(err, ErrNameRequired) {
+		t.Fatalf("expected ErrNameRequired, got: %v", err)
+	}
+
+	if err := ValidateService(&Service{
+		Metadata: Metadata{Name: "web"},
+		Spec:     ServiceSpec{Port: 80},
+	}); !errors.Is(err, ErrServiceSelectorEmpty) {
+		t.Fatalf("expected ErrServiceSelectorEmpty, got: %v", err)
+	}
+
+	if err := ValidateService(&Service{
+		Metadata: Metadata{Name: "web"},
+		Spec:     ServiceSpec{Selector: "app=web", Port: 0},
+	}); !errors.Is(err, ErrInvalidPort) {
+		t.Fatalf("expected ErrInvalidPort, got: %v", err)
+	}
+
+	if err := ValidateService(&Service{
+		Metadata: Metadata{Name: "web"},
+		Spec:     ServiceSpec{Selector: "app=web", Port: 80, TargetPort: 70000},
+	}); !errors.Is(err, ErrInvalidTargetPort) {
+		t.Fatalf("expected ErrInvalidTargetPort, got: %v", err)
+	}
+
+	if err := ValidateService(&Service{
+		Metadata: Metadata{Name: "web"},
+		Spec:     ServiceSpec{Selector: "app=web", Port: 80, ClusterIP: "not-an-ip"},
+	}); !errors.Is(err, ErrInvalidClusterIP) {
+		t.Fatalf("expected ErrInvalidClusterIP, got: %v", err)
+	}
+}
+
+func TestDefaultService(t *testing.T) {
+	svc := &Service{
+		Metadata: Metadata{Name: "web"},
+		Spec:     ServiceSpec{Selector: "app=web", Port: 80},
+	}
+	DefaultService(svc)
+
+	if svc.TypeMeta.Kind != "Service" || svc.TypeMeta.APIVersion != "v1" {
+		t.Fatalf("unexpected typemeta: %+v", svc.TypeMeta)
+	}
+	if svc.Metadata.Namespace != "default" {
+		t.Fatalf("expected namespace 'default', got %q", svc.Metadata.Namespace)
+	}
+	if svc.Spec.TargetPort != 80 {
+		t.Fatalf("expected targetPort 80, got %d", svc.Spec.TargetPort)
+	}
+	if svc.Spec.DomainName != "web.default.svc.bottle" {
+		t.Fatalf("expected domainName 'web.default.svc.bottle', got %q", svc.Spec.DomainName)
+	}
+}
+
+func TestValidateEndpoints(t *testing.T) {
+	if err := ValidateEndpoints(nil); err == nil {
+		t.Fatal("expected error for nil endpoints")
+	}
+
+	valid := &Endpoints{
+		Metadata: Metadata{Name: "web", Namespace: "default"},
+		Subsets:  []string{"10.244.0.2:8080", "10.244.0.3:8080"},
+	}
+	if err := ValidateEndpoints(valid); err != nil {
+		t.Fatalf("expected valid endpoints, got: %v", err)
+	}
+
+	emptySubsets := &Endpoints{
+		Metadata: Metadata{Name: "web", Namespace: "default"},
+	}
+	if err := ValidateEndpoints(emptySubsets); err != nil {
+		t.Fatalf("expected empty subsets to be valid, got: %v", err)
+	}
+
+	for _, bad := range []string{"", "10.244.0.2", "10.244.0.2:0", "not-an-ip:8080"} {
+		ep := &Endpoints{
+			Metadata: Metadata{Name: "web"},
+			Subsets:  []string{bad},
+		}
+		if err := ValidateEndpoints(ep); !errors.Is(err, ErrInvalidEndpointSubset) {
+			t.Fatalf("expected ErrInvalidEndpointSubset for %q, got: %v", bad, err)
+		}
+	}
+}
+
+func TestDefaultEndpoints(t *testing.T) {
+	ep := &Endpoints{
+		Metadata: Metadata{Name: "web"},
+	}
+	DefaultEndpoints(ep)
+
+	if ep.TypeMeta.Kind != "Endpoints" || ep.TypeMeta.APIVersion != "v1" {
+		t.Fatalf("unexpected typemeta: %+v", ep.TypeMeta)
+	}
+	if ep.Metadata.Namespace != "default" {
+		t.Fatalf("expected namespace 'default', got %q", ep.Metadata.Namespace)
+	}
+}

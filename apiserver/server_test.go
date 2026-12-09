@@ -423,3 +423,207 @@ func TestRPCServerNodeRegistrationAndHeartbeat(t *testing.T) {
 		t.Fatalf("expected Running and 10.0.0.1, got %+v", updatedPod)
 	}
 }
+
+func TestHTTPServerServiceAndEndpointsCRUD(t *testing.T) {
+	_, ts, _, _ := setupTestServer(t)
+
+	// Create Service
+	svcBody := `{"metadata":{"name":"web"},"spec":{"selector":"app=web","port":80}}`
+	resp, err := http.Post(ts.URL+"/api/v1/namespaces/default/services", "application/json", bytes.NewBufferString(svcBody))
+	if err != nil {
+		t.Fatalf("post service failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", resp.StatusCode)
+	}
+	var createdSvc Service
+	_ = json.NewDecoder(resp.Body).Decode(&createdSvc)
+	if createdSvc.Spec.ClusterIP != "10.96.0.1" || createdSvc.Spec.TargetPort != 80 {
+		t.Fatalf("unexpected created service: %+v", createdSvc)
+	}
+
+	// Get Service
+	respGet, err := http.Get(ts.URL + "/api/v1/namespaces/default/services/web")
+	if err != nil || respGet.StatusCode != http.StatusOK {
+		t.Fatalf("get service failed: %v, status: %v", err, respGet)
+	}
+	respGet.Body.Close()
+
+	// List Services
+	respList, err := http.Get(ts.URL + "/api/v1/namespaces/default/services")
+	if err != nil || respList.StatusCode != http.StatusOK {
+		t.Fatalf("list services failed: %v", err)
+	}
+	var svcList ServiceList
+	_ = json.NewDecoder(respList.Body).Decode(&svcList)
+	respList.Body.Close()
+	if len(svcList.Items) != 1 {
+		t.Fatalf("expected 1 service, got %d", len(svcList.Items))
+	}
+
+	// Update Service (immutable ClusterIP rejected, valid port update succeeds)
+	badUpdate := `{"metadata":{"name":"web","resourceVersion":` + jsonNumber(createdSvc.Metadata.ResourceVersion) + `},"spec":{"clusterIP":"10.96.0.99","selector":"app=web","port":8080}}`
+	reqBad, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/v1/namespaces/default/services/web", bytes.NewBufferString(badUpdate))
+	respBad, err := http.DefaultClient.Do(reqBad)
+	if err != nil || respBad.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409 for immutable clusterIP, got %v (%v)", respBad, err)
+	}
+	respBad.Body.Close()
+
+	// Create Endpoints
+	epBody := `{"metadata":{"name":"web"},"subsets":["10.244.0.2:80"]}`
+	respEP, err := http.Post(ts.URL+"/api/v1/namespaces/default/endpoints", "application/json", bytes.NewBufferString(epBody))
+	if err != nil || respEP.StatusCode != http.StatusCreated {
+		t.Fatalf("post endpoints failed: %v (%v)", respEP, err)
+	}
+	var createdEP Endpoints
+	_ = json.NewDecoder(respEP.Body).Decode(&createdEP)
+	respEP.Body.Close()
+	if len(createdEP.Subsets) != 1 || createdEP.Subsets[0] != "10.244.0.2:80" {
+		t.Fatalf("unexpected created endpoints: %+v", createdEP)
+	}
+
+	// Update Endpoints
+	createdEP.Subsets = []string{"10.244.0.2:80", "10.244.0.3:80"}
+	epPutBytes, _ := json.Marshal(createdEP)
+	reqEPPut, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/v1/namespaces/default/endpoints/web", bytes.NewBuffer(epPutBytes))
+	respEPPut, err := http.DefaultClient.Do(reqEPPut)
+	if err != nil || respEPPut.StatusCode != http.StatusOK {
+		t.Fatalf("put endpoints failed: %v (%v)", respEPPut, err)
+	}
+	respEPPut.Body.Close()
+
+	// List Endpoints
+	respEPList, err := http.Get(ts.URL + "/api/v1/namespaces/default/endpoints")
+	if err != nil || respEPList.StatusCode != http.StatusOK {
+		t.Fatalf("list endpoints failed: %v", err)
+	}
+	var epList EndpointsList
+	_ = json.NewDecoder(respEPList.Body).Decode(&epList)
+	respEPList.Body.Close()
+	if len(epList.Items) != 1 || len(epList.Items[0].Subsets) != 2 {
+		t.Fatalf("unexpected endpoints list: %+v", epList)
+	}
+
+	// Delete Endpoints & Service
+	reqDelEP, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/namespaces/default/endpoints/web", nil)
+	respDelEP, err := http.DefaultClient.Do(reqDelEP)
+	if err != nil || respDelEP.StatusCode != http.StatusOK {
+		t.Fatalf("delete endpoints failed: %v", err)
+	}
+	respDelEP.Body.Close()
+
+	reqDelSvc, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/namespaces/default/services/web", nil)
+	respDelSvc, err := http.DefaultClient.Do(reqDelSvc)
+	if err != nil || respDelSvc.StatusCode != http.StatusOK {
+		t.Fatalf("delete service failed: %v", err)
+	}
+	respDelSvc.Body.Close()
+}
+
+func jsonNumber(v int64) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func TestRPCServerServiceAndEndpointsCRUD(t *testing.T) {
+	s, _, _, _ := setupTestServer(t)
+
+	rpcServer := rpc.NewServer("0")
+	s.RegisterRPC(rpcServer)
+
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen failed: %v", err)
+	}
+	defer lis.Close()
+	go rpcServer.ServeListener(lis)
+
+	pool := rpc.NewGlobalPool()
+	client := rpc.NewClient(lis.Addr().String(), pool)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	// service.create -> service.get -> service.list -> service.update -> service.delete
+	svcPayload, _ := json.Marshal(Service{
+		Metadata: Metadata{Name: "api", Namespace: "default"},
+		Spec:     ServiceSpec{Selector: "app=api", Port: 8080},
+	})
+	resp, err := client.Call(ctx, "service.create", svcPayload, nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("service.create failed: %v, %s", err, resp.Error)
+	}
+	var createdSvc Service
+	_ = json.Unmarshal(resp.Payload, &createdSvc)
+	if createdSvc.Spec.ClusterIP != "10.96.0.1" {
+		t.Fatalf("expected 10.96.0.1, got %q", createdSvc.Spec.ClusterIP)
+	}
+
+	resp, err = client.Call(ctx, "service.get", []byte("default/api"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("service.get failed: %v, %s", err, resp.Error)
+	}
+
+	resp, err = client.Call(ctx, "service.list", []byte("default"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("service.list failed: %v, %s", err, resp.Error)
+	}
+	var svcList ServiceList
+	_ = json.Unmarshal(resp.Payload, &svcList)
+	if len(svcList.Items) != 1 {
+		t.Fatalf("expected 1 service, got %d", len(svcList.Items))
+	}
+
+	createdSvc.Spec.Port = 9090
+	updBytes, _ := json.Marshal(createdSvc)
+	resp, err = client.Call(ctx, "service.update", updBytes, nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("service.update failed: %v, %s", err, resp.Error)
+	}
+
+	// endpoints.create -> endpoints.get -> endpoints.list -> endpoints.update -> endpoints.delete
+	epPayload, _ := json.Marshal(Endpoints{
+		Metadata: Metadata{Name: "api", Namespace: "default"},
+		Subsets:  []string{"10.244.0.5:8080"},
+	})
+	resp, err = client.Call(ctx, "endpoints.create", epPayload, nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("endpoints.create failed: %v, %s", err, resp.Error)
+	}
+	var createdEP Endpoints
+	_ = json.Unmarshal(resp.Payload, &createdEP)
+
+	resp, err = client.Call(ctx, "endpoints.get", []byte("default/api"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("endpoints.get failed: %v, %s", err, resp.Error)
+	}
+
+	resp, err = client.Call(ctx, "endpoints.list", []byte("default"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("endpoints.list failed: %v, %s", err, resp.Error)
+	}
+	var epList EndpointsList
+	_ = json.Unmarshal(resp.Payload, &epList)
+	if len(epList.Items) != 1 {
+		t.Fatalf("expected 1 endpoints, got %d", len(epList.Items))
+	}
+
+	createdEP.Subsets = []string{"10.244.0.5:8080", "10.244.0.6:8080"}
+	epUpdBytes, _ := json.Marshal(createdEP)
+	resp, err = client.Call(ctx, "endpoints.update", epUpdBytes, nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("endpoints.update failed: %v, %s", err, resp.Error)
+	}
+
+	resp, err = client.Call(ctx, "endpoints.delete", []byte("default/api"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("endpoints.delete failed: %v, %s", err, resp.Error)
+	}
+
+	resp, err = client.Call(ctx, "service.delete", []byte("default/api"), nil)
+	if err != nil || resp.Error != "" {
+		t.Fatalf("service.delete failed: %v, %s", err, resp.Error)
+	}
+}
