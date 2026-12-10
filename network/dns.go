@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultDNSAddr       = ":5353"
+	defaultDNSAddr       = ":1053"
 	defaultUpstreamAddr  = "8.8.8.8:53"
 	internalDomainSuffix = ".svc.bottle"
 )

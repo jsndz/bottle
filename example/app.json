@@ -1,0 +1,38 @@
+[
+  {
+    "typeMeta": { "kind": "Pod", "apiVersion": "v1" },
+    "metadata": {
+      "name": "backend-1",
+      "namespace": "default",
+      "labels": { "app": "backend" }
+    },
+    "spec": {
+      "containers": [
+        { "name": "backend", "image": "local", "command": ["python3", "example/backend.py"] }
+      ]
+    }
+  },
+  {
+    "typeMeta": { "kind": "Service", "apiVersion": "v1" },
+    "metadata": { "name": "backend", "namespace": "default" },
+    "spec": { "selector": "app=backend", "port": 80, "targetPort": 9001 }
+  },
+  {
+    "typeMeta": { "kind": "Pod", "apiVersion": "v1" },
+    "metadata": {
+      "name": "frontend-1",
+      "namespace": "default",
+      "labels": { "app": "frontend" }
+    },
+    "spec": {
+      "containers": [
+        { "name": "frontend", "image": "local", "command": ["python3", "example/frontend.py"] }
+      ]
+    }
+  },
+  {
+    "typeMeta": { "kind": "Service", "apiVersion": "v1" },
+    "metadata": { "name": "frontend", "namespace": "default" },
+    "spec": { "selector": "app=frontend", "port": 80, "targetPort": 8081 }
+  }
+]

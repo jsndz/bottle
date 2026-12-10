@@ -76,10 +76,18 @@ func (w *Worker) UpdatePodPhase(pod *apiserver.Pod, phase string) {
 		return
 	}
 	pod.Status.Phase = phase
+	if phase == "Running" && pod.Status.PodIP == "" {
+		host, _, err := net.SplitHostPort(w.Address)
+		if err != nil || host == "" || host == "0.0.0.0" {
+			host = "127.0.0.1"
+		}
+		pod.Status.PodIP = host
+	}
 	status := apiserver.PodStatusUpdate{
 		Namespace: pod.Metadata.Namespace,
 		Name:      pod.Metadata.Name,
 		Phase:     phase,
+		PodIP:     pod.Status.PodIP,
 	}
 	data, _ := json.Marshal(status)
 	_, _ = w.Client.Call(context.Background(), "pod.updateStatus", data, nil)

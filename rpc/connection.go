@@ -109,7 +109,6 @@ func NewConnectionPool(port string, max uint8) *ConnPool {
 		mu:      sync.Mutex{},
 	}
 	p.cond.L = &p.mu
-	p.PingTicker()
 	return p
 }
 
@@ -123,7 +122,7 @@ func (gp *GlobalPool) Get(addr string) *Connection {
 	gp.mu.Lock()
 	pool, ok := gp.NetPool[addr]
 	if !ok {
-		pool = NewConnectionPool(addr, 10)
+		pool = NewConnectionPool(addr, 100)
 		gp.NetPool[addr] = pool
 	}
 	gp.mu.Unlock()

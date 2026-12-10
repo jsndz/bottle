@@ -87,3 +87,7 @@ func (s *Server) Services() *ServiceRegistry {
 func (s *Server) Endpoints() *EndpointsRegistry {
 	return s.endpoints
 }
+
+func (s *Server) Handler() http.Handler {
+	return s.httpServer.Handler
+}

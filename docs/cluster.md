@@ -178,7 +178,7 @@ Sets State = ACTIVE                               │
 
 ### 6.3 Graceful Leave Sequence
 
-When a node shuts down cleanly (`pebctl node leave` or SIGTERM):
+When a node shuts down cleanly (`bottlectl node leave` or SIGTERM):
 1. Node sends a `LeaveRPC` to all peers.
 2. Peers update Node state to `LEFT` in their maps.
 3. Node closes network connections and exits process safely without triggering false failure alarms.

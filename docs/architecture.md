@@ -12,7 +12,7 @@ Rather than relying on heavy third-party dependencies (like etcd or HashiCorp Ra
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    CLI Tool (pebctl)                        │
+│                    CLI Tool (bottlectl)                        │
 └──────────────────────────────┬──────────────────────────────┘
                                │ Declarative YAML / REST / RPC
                                ▼
@@ -127,13 +127,13 @@ The system is decomposed into 12 modular packages:
 * Minimal networking mesh for service communication.
 * Implements basic internal DNS resolution, Virtual IP (VIP) routing, and simple load balancing across Pod endpoints.
 
-### 11. CLI (`pebctl`)
+### 11. CLI (`bottlectl`)
 * Command-line tool for cluster operators.
 * Commands:
-  * `pebctl apply -f deployment.yaml`
-  * `pebctl get pods / nodes`
-  * `pebctl delete pod <name>`
-  * `pebctl logs <pod-name>`
+  * `bottlectl apply -f deployment.yaml`
+  * `bottlectl get pods / nodes`
+  * `bottlectl delete pod <name>`
+  * `bottlectl logs <pod-name>`
 
 ### 12. Single Binary Orchestrator (`main.go`)
 * Consolidates all components into a unified executable (`bottle`).
@@ -143,10 +143,10 @@ The system is decomposed into 12 modular packages:
 
 ## 4. End-to-End Control Flow Example
 
-Here is what happens when a user runs `pebctl apply -f nginx.yaml`:
+Here is what happens when a user runs `bottlectl apply -f nginx.yaml`:
 
 ```
-User -> pebctl apply -f nginx.yaml
+User -> bottlectl apply -f nginx.yaml
    │
    ▼
 [API Server] ──► Validates spec & writes Deployment to [Distributed KV]
@@ -185,6 +185,6 @@ Bottle/
 ├── controller-runtime/   # Reconciler loops (Deployment, Node controllers)
 ├── worker/               # Execution daemon (exec.Command / process runner)
 ├── network/              # Service discovery & load balancing
-├── cli/                  # pebctl tool codebase
+├── cli/                  # bottlectl tool codebase
 └── docs/                 # System architecture & module specifications
 ```
