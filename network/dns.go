@@ -15,6 +15,7 @@ import (
 	"github.com/jsndz/bottle/apiserver"
 	"github.com/jsndz/bottle/rpc"
 	pb "github.com/jsndz/bottle/rpc/proto"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
@@ -28,13 +29,20 @@ const (
 type DNSServer struct {
 	mu           sync.RWMutex
 	records      map[string]netip.Addr
+	sources      map[string]apiserver.Metadata
 	listenAddr   string
 	upstreamAddr string
 	client       *rpc.Client
 
-	connMu sync.Mutex
-	conn   net.PacketConn
-	cancel context.CancelFunc
+	connMu   sync.Mutex
+	conn     net.PacketConn
+	cancel   context.CancelFunc
+	recorder *viz.Recorder
+}
+
+func (s *DNSServer) SetRecorder(r *viz.Recorder) {
+	s.recorder = r
+	r.AddSnapshot("dns", s.snapshot)
 }
 
 func NewDNSServer(listenAddr, upstreamAddr string, client *rpc.Client) *DNSServer {
@@ -46,6 +54,7 @@ func NewDNSServer(listenAddr, upstreamAddr string, client *rpc.Client) *DNSServe
 	}
 	return &DNSServer{
 		records:      make(map[string]netip.Addr),
+		sources:      make(map[string]apiserver.Metadata),
 		listenAddr:   listenAddr,
 		upstreamAddr: upstreamAddr,
 		client:       client,
@@ -74,6 +83,7 @@ func (s *DNSServer) Add(domain, ip string) error {
 func (s *DNSServer) Delete(domain string) {
 	s.mu.Lock()
 	delete(s.records, normalizeDomain(domain))
+	delete(s.sources, normalizeDomain(domain))
 	s.mu.Unlock()
 }
 
@@ -132,6 +142,26 @@ func (s *DNSServer) HandleRequest(query []byte) []byte {
 
 	s.mu.RLock()
 	clusterIP, found := s.records[domain]
+	if s.recorder != nil {
+		status, ip := "NXDOMAIN", ""
+		if found {
+			status = "NODATA"
+			if qtype == 1 && qclass == 1 {
+				status, ip = "A", clusterIP.String()
+			}
+		}
+		resource, uid := "dns/"+domain, ""
+		if meta, ok := s.sources[domain]; ok {
+			resource = viz.Resource("services", meta.Namespace, meta.Name)
+			uid = meta.UID
+		}
+		s.recorder.Record(viz.FlowStep{
+			TraceID: viz.TraceID(resource, uid), Resource: resource,
+			From: "client", To: "dns", Action: "DNS_QUERY",
+			Summary: domain + " returned " + status + " " + ip,
+			Payload: viz.MarshalPayload(map[string]any{"domain": domain, "type": qtype, "class": qclass, "result": status, "clusterIP": ip}),
+		})
+	}
 	s.mu.RUnlock()
 	if !found {
 		return buildHeaderOnlyResponse(query[:2], question, 0x8403|rdBit) // NXDOMAIN
@@ -269,7 +299,7 @@ func (s *DNSServer) syncServices(ctx context.Context) error {
 	}
 	for _, svc := range list.Items {
 		if svc.Spec.DomainName != "" && svc.Spec.ClusterIP != "" {
-			_ = s.Add(svc.Spec.DomainName, svc.Spec.ClusterIP)
+			s.applyService(svc, false, "apiserver")
 		}
 	}
 	return nil
@@ -288,17 +318,54 @@ func (s *DNSServer) watchService(ctx context.Context, ch <-chan *pb.Message) {
 			if err := json.Unmarshal(msg.Payload, &ev); err != nil {
 				continue
 			}
+			raw := ev.Value
 			if ev.Type == watch.DELETE {
-				var oldSvc apiserver.Service
-				if json.Unmarshal(ev.PrevValue, &oldSvc) == nil && oldSvc.Spec.DomainName != "" {
-					s.Delete(oldSvc.Spec.DomainName)
-				}
-				continue
+				raw = ev.PrevValue
 			}
 			var svc apiserver.Service
-			if json.Unmarshal(ev.Value, &svc) == nil && svc.Spec.DomainName != "" && svc.Spec.ClusterIP != "" {
-				_ = s.Add(svc.Spec.DomainName, svc.Spec.ClusterIP)
+			if json.Unmarshal(raw, &svc) == nil {
+				s.applyService(svc, ev.Type == watch.DELETE, "watchhub")
 			}
 		}
 	}
+}
+
+func (s *DNSServer) applyService(svc apiserver.Service, deleted bool, source string) {
+	domain := normalizeDomain(svc.Spec.DomainName)
+	if domain == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	action, summary := "UPDATE_DNS", domain+" → "+svc.Spec.ClusterIP
+	if deleted {
+		delete(s.records, domain)
+		delete(s.sources, domain)
+		action, summary = "DELETE_DNS", "Removed "+domain
+	} else {
+		addr, err := netip.ParseAddr(svc.Spec.ClusterIP)
+		if err != nil || !addr.Is4() {
+			return
+		}
+		s.records[domain] = addr
+		s.sources[domain] = svc.Metadata
+	}
+	if s.recorder != nil {
+		resource := viz.Resource("services", svc.Metadata.Namespace, svc.Metadata.Name)
+		s.recorder.Record(viz.FlowStep{
+			TraceID: viz.TraceID(resource, svc.Metadata.UID), Resource: resource,
+			From: source, To: "dns", Action: action, Summary: summary,
+			Payload: viz.MarshalPayload(map[string]string{"domain": domain, "clusterIP": svc.Spec.ClusterIP}),
+		})
+	}
+}
+
+func (s *DNSServer) snapshot() any {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	records := make(map[string]string, len(s.records))
+	for domain, ip := range s.records {
+		records[domain] = ip.String()
+	}
+	return records
 }

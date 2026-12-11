@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/jsndz/bottle/apiserver"
 	"github.com/jsndz/bottle/rpc"
 	pb "github.com/jsndz/bottle/rpc/proto"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
@@ -28,6 +31,7 @@ type Scheduler struct {
 	nodes    map[string]apiserver.Node
 	stopCh   chan struct{}
 	stopOnce sync.Once
+	Recorder *viz.Recorder
 }
 
 func NewScheduler(addr string, pool *rpc.GlobalPool) *Scheduler {
@@ -69,12 +73,34 @@ func (s *Scheduler) ScheduleOne(ctx context.Context, pod *apiserver.Pod) error {
 		return errors.New("pod cannot be nil")
 	}
 	candidates := s.FilterNodes(pod)
+	if s.Recorder != nil {
+		resource := viz.Resource("pods", pod.Metadata.Namespace, pod.Metadata.Name)
+		names := make([]string, 0, len(candidates))
+		for _, node := range candidates {
+			names = append(names, node.Metadata.Name)
+		}
+		slices.Sort(names)
+		s.Recorder.Record(viz.FlowStep{
+			TraceID: viz.TraceID(resource, pod.Metadata.UID), Resource: resource,
+			From: "scheduler", To: "scheduler", Action: "FILTER_NODES",
+			Summary: fmt.Sprintf("%d nodes passed filtering", len(names)),
+			Payload: viz.MarshalPayload(names),
+		})
+	}
 	if len(candidates) == 0 {
 		return ErrNoNodesAvailable
 	}
 	winner, err := s.ScoreNodes(pod, candidates)
 	if err != nil {
 		return err
+	}
+	if s.Recorder != nil {
+		resource := viz.Resource("pods", pod.Metadata.Namespace, pod.Metadata.Name)
+		s.Recorder.Record(viz.FlowStep{
+			TraceID: viz.TraceID(resource, pod.Metadata.UID), Resource: resource,
+			From: "scheduler", To: "scheduler", Action: "SCORE_NODES",
+			Summary: "Selected " + winner, Payload: viz.MarshalPayload(map[string]string{"node": winner}),
+		})
 	}
 	return s.Bind(ctx, pod, winner)
 }
@@ -125,6 +151,14 @@ func (s *Scheduler) watchPods(ctx context.Context, ch <-chan *pb.Message) {
 					var pod apiserver.Pod
 					if err := json.Unmarshal(ev.Value, &pod); err == nil {
 						if pod.Spec.NodeName == "" && !pod.IsTerminated() {
+							if s.Recorder != nil {
+								resource := viz.Resource("pods", pod.Metadata.Namespace, pod.Metadata.Name)
+								s.Recorder.Record(viz.FlowStep{
+									TraceID: viz.TraceID(resource, pod.Metadata.UID), Resource: resource,
+									From: "watchhub", To: "scheduler", Action: "WATCH_POD",
+									Summary: "Received an unscheduled pod",
+								})
+							}
 							select {
 							case s.podqueue <- &pod:
 							default:

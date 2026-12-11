@@ -243,13 +243,15 @@ func TestServiceAndEndpointsRegistry(t *testing.T) {
 	}
 
 	// Valid update (preserving ClusterIP/DomainName).
+	uid := svc1.Metadata.UID
+	svc1.Metadata.UID = ""
 	svc1.Spec.DomainName = ""
 	svc1.Spec.Port = 8080
 	updatedSvc, err := svcReg.Update(svc1)
 	if err != nil {
 		t.Fatalf("failed to update service: %v", err)
 	}
-	if updatedSvc.Spec.ClusterIP != "10.96.0.1" || updatedSvc.Spec.Port != 8080 {
+	if updatedSvc.Spec.ClusterIP != "10.96.0.1" || updatedSvc.Spec.Port != 8080 || updatedSvc.Metadata.UID != uid {
 		t.Fatalf("unexpected updated service: %+v", updatedSvc)
 	}
 

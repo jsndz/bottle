@@ -9,12 +9,14 @@ import (
 
 	"github.com/jsndz/bottle/apiserver"
 	"github.com/jsndz/bottle/rpc"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
 // EndpointsReconciler watches Services and Pods and keeps Endpoints synced.
 type EndpointsReconciler struct {
 	ApiServer *rpc.Client
+	Recorder  *viz.Recorder
 }
 
 func NewEndpointsReconciler(client *rpc.Client) *EndpointsReconciler {
@@ -82,9 +84,16 @@ func (r *EndpointsReconciler) Reconcile(ctx context.Context, req Request) (Resul
 	}
 
 	var desiredSubsets []string
+	var related []string
 	for _, pod := range podList.Items {
 		if pod.IsRunning() && pod.Status.PodIP != "" && matchesSelector(pod.Metadata.Labels, svc.Spec.Selector) {
 			desiredSubsets = append(desiredSubsets, fmt.Sprintf("%s:%d", pod.Status.PodIP, targetPort))
+			if r.Recorder != nil {
+				resource := viz.Resource("pods", pod.Metadata.Namespace, pod.Metadata.Name)
+				if id := viz.TraceID(resource, pod.Metadata.UID); id != "" {
+					related = append(related, id)
+				}
+			}
 		}
 	}
 	slices.Sort(desiredSubsets)
@@ -99,6 +108,7 @@ func (r *EndpointsReconciler) Reconcile(ctx context.Context, req Request) (Resul
 			Metadata: apiserver.Metadata{Name: svc.Metadata.Name, Namespace: ns},
 			Subsets:  desiredSubsets,
 		})
+		r.recordSelection(svc, desiredSubsets, related)
 		_, err := r.call(ctx, "endpoints.create", payload)
 		return Result{}, err
 	}
@@ -113,8 +123,44 @@ func (r *EndpointsReconciler) Reconcile(ctx context.Context, req Request) (Resul
 
 	ep.Subsets = desiredSubsets
 	payload, _ := json.Marshal(ep)
+	r.recordSelection(svc, desiredSubsets, related)
 	_, err = r.call(ctx, "endpoints.update", payload)
 	return Result{}, err
+}
+
+func (r *EndpointsReconciler) recordSelection(svc apiserver.Service, targets, related []string) {
+	if r.Recorder == nil {
+		return
+	}
+	resource := viz.Resource("services", svc.Metadata.Namespace, svc.Metadata.Name)
+	r.Recorder.Record(viz.FlowStep{
+		TraceID: viz.TraceID(resource, svc.Metadata.UID), TraceResource: resource,
+		Resource: viz.Resource("endpoints", svc.Metadata.Namespace, svc.Metadata.Name),
+		From:     "endpoints-ctrl", To: "apiserver", Action: "SELECT_ENDPOINTS",
+		Summary: fmt.Sprintf("Matched %d running pods for %s", len(targets), svc.Spec.Selector),
+		Payload: viz.MarshalPayload(map[string]any{"selector": svc.Spec.Selector, "targets": targets}),
+		Related: related,
+	})
+}
+
+func (r *EndpointsReconciler) recordServiceWatch(event watch.Event) {
+	if r.Recorder == nil {
+		return
+	}
+	raw := event.Value
+	if event.Type == watch.DELETE {
+		raw = event.PrevValue
+	}
+	var svc apiserver.Service
+	if json.Unmarshal(raw, &svc) != nil {
+		return
+	}
+	resource := viz.Resource("services", svc.Metadata.Namespace, svc.Metadata.Name)
+	r.Recorder.Record(viz.FlowStep{
+		TraceID: viz.TraceID(resource, svc.Metadata.UID), Resource: resource,
+		From: "watchhub", To: "endpoints-ctrl", Action: "WATCH_SERVICE",
+		Summary: "Queued reconciliation after Service " + string(event.Type),
+	})
 }
 
 // WatchPods streams Pod watch events and enqueues Services in the affected namespace.
@@ -149,7 +195,7 @@ func (r *EndpointsReconciler) WatchPods(ctx context.Context, queue *WorkQueue) e
 					continue
 				}
 				for _, svc := range svcList.Items {
-					queue.Add(svc.Metadata.Namespace + "/" + svc.Metadata.Name)
+					queue.Add("/registry/services/" + svc.Metadata.Namespace + "/" + svc.Metadata.Name)
 				}
 			}
 		}
@@ -164,6 +210,7 @@ func NewEndpointsController(addr string, pool *rpc.GlobalPool) (*Controller, *En
 	}
 	rec := NewEndpointsReconciler(client)
 	ctrl := NewController("endpoints-controller", "/registry/services/", addr, pool, rec)
+	ctrl.onWatchEvent = rec.recordServiceWatch
 	return ctrl, rec
 }
 

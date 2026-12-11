@@ -8,6 +8,7 @@ import (
 
 	"github.com/jsndz/bottle/network"
 	"github.com/jsndz/bottle/rpc"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/worker"
 )
 
@@ -17,6 +18,7 @@ type WorkerNodeConfig struct {
 	RPCAddr     string
 	WorkerAddr  string
 	EnableProxy bool
+	Recorder    *viz.Recorder
 }
 
 // StartWorker boots the worker agent and (optionally) the iptables service proxy.
@@ -25,7 +27,7 @@ func StartWorker(ctx context.Context, cfg WorkerNodeConfig, pool *rpc.GlobalPool
 		return err
 	}
 	if cfg.EnableProxy {
-		if err := startServiceProxy(ctx, cfg.RPCAddr, pool); err != nil {
+		if err := startServiceProxy(ctx, cfg.RPCAddr, pool, cfg.Recorder); err != nil {
 			return err
 		}
 	}
@@ -40,6 +42,7 @@ func startWorkerAgent(ctx context.Context, cfg WorkerNodeConfig, pool *rpc.Globa
 		APIServerAddr: cfg.RPCAddr,
 		ListenAddr:    cfg.WorkerAddr,
 	}, pool)
+	w.Recorder = cfg.Recorder
 	if err := w.Start(ctx); err != nil {
 		return fmt.Errorf("start worker: %w", err)
 	}
@@ -50,8 +53,11 @@ func startWorkerAgent(ctx context.Context, cfg WorkerNodeConfig, pool *rpc.Globa
 	return nil
 }
 
-func startServiceProxy(ctx context.Context, rpcAddr string, pool *rpc.GlobalPool) error {
+func startServiceProxy(ctx context.Context, rpcAddr string, pool *rpc.GlobalPool, rec *viz.Recorder) error {
 	p := network.NewProxy(rpc.NewClient(rpcAddr, pool), nil)
+	if rec != nil {
+		p.SetRecorder(rec)
+	}
 	if err := p.Start(ctx); err != nil {
 		return fmt.Errorf("start proxy: %w", err)
 	}

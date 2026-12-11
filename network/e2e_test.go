@@ -3,7 +3,9 @@ package network
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"net"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	controllerruntime "github.com/jsndz/bottle/controller-runtime"
 	"github.com/jsndz/bottle/kv"
 	"github.com/jsndz/bottle/rpc"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
@@ -36,6 +39,8 @@ func TestNetworkEndToEnd(t *testing.T) {
 	})
 
 	apiServer := apiserver.NewServer(":0", store, hub)
+	recorder := viz.NewRecorder()
+	apiServer.SetRecorder(recorder)
 	rpcServer := rpc.NewServer("0")
 	apiServer.RegisterRPC(rpcServer)
 
@@ -55,6 +60,7 @@ func TestNetworkEndToEnd(t *testing.T) {
 
 	// 2. Start EndpointsController (+ WatchPods), DNSServer, and Proxy.
 	ctrl, rec := controllerruntime.NewEndpointsController(addr, pool)
+	rec.Recorder = recorder
 	if err := ctrl.Start(ctx); err != nil {
 		t.Fatalf("endpoints controller start failed: %v", err)
 	}
@@ -64,6 +70,7 @@ func TestNetworkEndToEnd(t *testing.T) {
 	}
 
 	dns := NewDNSServer("127.0.0.1:0", "", client)
+	dns.SetRecorder(recorder)
 	if err := dns.Start(ctx); err != nil {
 		t.Fatalf("DNSServer start failed: %v", err)
 	}
@@ -71,6 +78,7 @@ func TestNetworkEndToEnd(t *testing.T) {
 
 	runner := &mockIPTables{}
 	proxy := NewProxy(client, runner)
+	proxy.SetRecorder(recorder)
 	if err := proxy.Start(ctx); err != nil {
 		t.Fatalf("Proxy start failed: %v", err)
 	}
@@ -120,6 +128,65 @@ func TestNetworkEndToEnd(t *testing.T) {
 		return hasCommandContaining(cmds, "-A BOTTLE-SERVICES -d 10.96.0.1/32 -p tcp --dport 80 -j "+chain) &&
 			hasCommandContaining(cmds, "-A "+chain+" -p tcp -j DNAT --to-destination 10.244.0.10:8080")
 	})
+
+	traceID := viz.TraceID("services/default/web", svc.Metadata.UID)
+	required := []string{"CREATE_SERVICE", "ALLOCATE_VIP", "KV_PUT", "PUBLISH_PUT", "WATCH_SERVICE",
+		"SELECT_ENDPOINTS", "CREATE_ENDPOINTS", "UPDATE_DNS", "DNS_QUERY", "PROGRAM_IPTABLES"}
+	waitUntil(t, 2*time.Second, "recorded end-to-end Service flow", func() bool {
+		for _, trace := range recorder.Traces() {
+			if trace.ID != traceID {
+				continue
+			}
+			actions := make(map[string]viz.FlowStep)
+			for _, step := range trace.Steps {
+				actions[step.Action] = step
+			}
+			for _, action := range required {
+				if _, ok := actions[action]; !ok {
+					return false
+				}
+			}
+			if trace.Steps[0].Action != "CREATE_SERVICE" || trace.Steps[1].Action != "ALLOCATE_VIP" ||
+				trace.Steps[2].Action != "KV_PUT" || trace.Steps[3].Action != "PUBLISH_PUT" || len(actions["SELECT_ENDPOINTS"].Related) != 1 {
+				t.Fatalf("unexpected creation order or missing pod link: %+v", trace.Steps)
+			}
+			return true
+		}
+		return false
+	})
+
+	response := httptest.NewRecorder()
+	apiServer.Handler().ServeHTTP(response, httptest.NewRequest("GET", "/viz/snapshot", nil))
+	var state struct {
+		DNS      map[string]string     `json:"dns"`
+		IPTables map[string]proxyRules `json:"iptables"`
+		KV       kv.Inspection         `json:"kv"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
+		t.Fatalf("decode snapshot: %v", err)
+	}
+	rules := state.IPTables["default/web"].Commands
+	if state.DNS[svc.Spec.DomainName] != svc.Spec.ClusterIP || len(rules) != 2 ||
+		!slices.Contains(rules[1], "10.244.0.10:8080") {
+		t.Fatalf("snapshot missing DNS or installed DNAT rule: %+v", state)
+	}
+
+	if state.KV.Revision == 0 || !slices.ContainsFunc(state.KV.Keys, func(key kv.KeyRevision) bool {
+		return key.Key == "/registry/services/default/web" && key.Created == key.Modified
+	}) {
+		t.Fatalf("snapshot missing current Service key: %+v", state.KV)
+	}
+
+	response = httptest.NewRecorder()
+	apiServer.Handler().ServeHTTP(response, httptest.NewRequest("GET", "/api/v1/namespaces/default/services/web", nil))
+	if response.Code != 200 {
+		t.Fatalf("GET Service returned %d", response.Code)
+	}
+	traces := recorder.Traces()
+	i := slices.IndexFunc(traces, func(trace viz.Trace) bool { return trace.ID == "reads/services/default/web" })
+	if i < 0 || len(traces[i].Steps) != 3 || traces[i].Steps[1].Action != "KV_GET" {
+		t.Fatalf("missing KV read recording in traces: %+v", traces)
+	}
 
 	// 4. Scale up: create web-2 -> Endpoints & iptables update with 50/50 load balancing.
 	runner.Reset()

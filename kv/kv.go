@@ -126,3 +126,30 @@ func (kv *KVStore) Apply(data []byte) any {
 		return string(rec.Value)
 	}
 }
+
+// KeyRevision describes the current version of a key.
+type KeyRevision struct {
+	Key      string `json:"key"`
+	Created  int64  `json:"created"`
+	Modified int64  `json:"modified"`
+	Version  int64  `json:"version"`
+}
+
+// Inspection captures live keys and the store revision under the same read lock.
+type Inspection struct {
+	Revision int64         `json:"revision"`
+	Keys     []KeyRevision `json:"keys"`
+}
+
+func (kv *KVStore) Inspect(prefix string) Inspection {
+	kv.mu.RLock()
+	defer kv.mu.RUnlock()
+	records := kv.Engine.GetPrefix(prefix)
+	keys := make([]KeyRevision, 0, len(records))
+	for _, rec := range records {
+		keys = append(keys, KeyRevision{
+			Key: rec.Key, Created: rec.CreatedRev, Modified: rec.ModifiedRev, Version: rec.Version,
+		})
+	}
+	return Inspection{Revision: kv.GlobalRev, Keys: keys}
+}

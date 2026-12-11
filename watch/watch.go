@@ -10,6 +10,7 @@ type WatchHub struct {
 	Watchers map[int64]*Watcher
 	id       int64
 	mu       sync.RWMutex
+	observer func(Event)
 }
 
 func NewWatchHub() *WatchHub {
@@ -48,8 +49,18 @@ func (w *WatchHub) Unwatch(id int64) {
 	w.remove(id)
 }
 
+// SetObserver installs a callback that runs before an event is offered to watchers.
+func (w *WatchHub) SetObserver(observe func(Event)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.observer = observe
+}
+
 func (w *WatchHub) Publish(event Event) {
 	w.mu.RLock()
+	if w.observer != nil {
+		w.observer(event)
+	}
 	var lagged []int64
 	for id, val := range w.Watchers {
 		if strings.HasPrefix(event.Key, val.Prefix) {

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bottle — Live Flow Visualizer</title>
+<link rel="stylesheet" href="/viz/assets/studio.css">
+</head>
+<body>
+
+<svg class="svg-library" aria-hidden="true"><defs><symbol id="icon-bottle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v5l-4 4v6a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-6l-4-4V3M6 15h12"/><path d="m10 18 1 1 3-3"/></g></symbol>
+<symbol id="icon-terminal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></g></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke-linejoin="round"/></g></symbol>
+<symbol id="icon-pause" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14m6-14v14" stroke-width="3"/></g></symbol>
+<symbol id="icon-prev" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14m12-13-9 6 9 6z"/></g></symbol>
+<symbol id="icon-next" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M6 6l9 6-9 6z"/></g></symbol>
+<symbol id="icon-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-.9 6M20 4v6h-6"/></g></symbol>
+<symbol id="icon-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></g></symbol>
+<symbol id="icon-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></g></symbol>
+<symbol id="icon-chevron" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></symbol>
+<symbol id="icon-arrow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></g></symbol>
+<symbol id="icon-graph" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4m-7 4v-4h14v4"/></g></symbol>
+<symbol id="icon-event" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16M7 4v4m10 2v4M9 16v4"/></g></symbol>
+<symbol id="icon-inspect" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10.5h5m-2.5-2.5v5"/></g></symbol>
+<symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+<symbol id="icon-minus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></g></symbol>
+<symbol id="icon-fit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/><rect x="9" y="9" width="6" height="6" rx="1"/></g></symbol>
+<symbol id="icon-server" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.1M8 16.5h.1m4-9h4m-4 9h4"/></g></symbol>
+<symbol id="icon-database" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 4 14 4 14 0V6M5 12c0 4 14 4 14 0"/></g></symbol>
+<symbol id="icon-watch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3-5 9-5 9 5 9 5-3 5-9 5-9-5-9-5z"/><circle cx="12" cy="12" r="2"/></g></symbol>
+<symbol id="icon-vip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></g></symbol>
+<symbol id="icon-scheduler" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5 2 2 5-5"/></g></symbol>
+<symbol id="icon-worker" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m13 3-8 11h6l-1 7 9-11h-6z"/></g></symbol>
+<symbol id="icon-endpoints" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h5m0 0 5-5m-5 5 5 5"/></g></symbol>
+<symbol id="icon-dns" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8c-4 4-4 12 0 16 4-4 4-12 0-16z"/></g></symbol>
+<symbol id="icon-proxy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16m-4-4 4 4-4 4m4 4H4m4-4-4 4 4 4"/></g></symbol>
+<symbol id="icon-firewall" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3zM8 12h8m-4-4v8"/></g></symbol>
+<symbol id="icon-pod" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4v10l-8 4-8-4V7l8-4zm-8 4 8 4 8-4m-8 4v10"/></g></symbol>
+<symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+</defs></svg>
+<div class="layout" id="layout">
+  <aside class="explorer" id="explorer" aria-label="Flow Explorer">
+    <header class="brand">
+      <span class="brand-emblem"><svg class="icon " aria-hidden="true"><use href="#icon-bottle"></use></svg></span>
+      <div><h1>Bottle</h1><p>Flow Visualizer</p></div>
+      <button id="hide-explorer" class="icon-button ghost" aria-label="Collapse Flow Explorer" title="Collapse Flow Explorer" ><svg class="icon " aria-hidden="true"><use href="#icon-left"></use></svg></button>
+    </header>
+    <div class="explorer-scroll">
+      <div class="workflows">
+        <label for="quick-command">Command</label>
+        <form id="quick-launcher" class="command-launcher">
+          <svg class="icon " aria-hidden="true"><use href="#icon-terminal"></use></svg>
+          <input id="quick-command" placeholder="get pods" autocomplete="off" spellcheck="false" aria-describedby="launcher-status">
+          <button type="submit" class="icon-button ghost" aria-label="Run or configure command" title="Run or configure command"><svg class="icon " aria-hidden="true"><use href="#icon-arrow"></use></svg></button>
+        </form>
+        <p id="launcher-status" role="status"></p>
+        <button id="open-commands" class="workflow-button"><svg class="icon " aria-hidden="true"><use href="#icon-terminal"></use></svg>Command builder</button>
+        <button id="open-example" class="workflow-button primary" aria-expanded="false" aria-controls="example-panel"><svg class="icon " aria-hidden="true"><use href="#icon-play"></use></svg>Run Example</button>
+      </div>
+    <section id="example-panel" class="example-panel" hidden>
+      <p>Uses <a href="/viz/example" target="_blank" rel="noopener">example/app.json</a>. Start Bottle from the repo root so workers can find the Python scripts.</p>
+      <p><code>bottlectl apply -f example/app.json</code></p>
+      <ol id="example-steps"></ol>
+      <div class="demo-actions">
+        <button id="example-next" class="primary">Apply next</button>
+        <button id="example-all">Apply all</button>
+        <button id="example-clean" hidden>Clean up</button>
+      </div>
+      <p id="example-status" class="muted" role="status" hidden></p>
+      <div id="example-inspect" hidden>
+        <div class="demo-actions">
+          <button data-example-get="pods">Get pods</button>
+          <button data-example-get="services">Get services</button>
+          <button data-example-get="endpoints">Get endpoints</button>
+        </div>
+        <p><label>Service to replay <select id="example-service"></select></label></p>
+        <button id="example-replay">Replay Service</button>
+      </div>
+    </section>
+
+      <h2 class="section-title">Recorded Flows <span class="count" id="trace-count">0</span></h2>
+      <div id="trace-list" class="trace-list"></div>
+    </div>
+    <footer class="explorer-footer"><span id="conn-badge" class="badge" role="status">Connecting…</span></footer>
+  </aside>
+
+  <main class="workspace">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <button id="toggle-explorer" class="icon-button ghost" aria-label="Show or hide Flow Explorer" title="Show or hide Flow Explorer" aria-controls="explorer" aria-expanded="true"><svg class="icon " aria-hidden="true"><use href="#icon-left"></use></svg></button>
+        <h2>Flow Workspace</h2><span class="divider" aria-hidden="true">/</span><span id="flow-heading"></span>
+      </div>
+      <div class="layout-actions"><button id="toggle-inspector" class="icon-button ghost" aria-label="Show or hide Inspector" title="Show or hide Inspector" aria-controls="inspector" aria-expanded="true"><svg class="icon " aria-hidden="true"><use href="#icon-right"></use></svg></button></div>
+    </header>
+    <div class="controls" role="group" aria-label="Execution controls">
+      <button id="btn-play" class="play-button primary" aria-keyshortcuts="Space"><svg class="icon play-icon" aria-hidden="true"><use href="#icon-play"></use></svg><svg class="icon pause-icon" aria-hidden="true"><use href="#icon-pause"></use></svg><span id="play-label">Play</span></button>
+      <div class="step-buttons">
+        <button id="btn-prev" class="icon-button ghost" aria-label="Previous step" title="Previous step" aria-keyshortcuts="ArrowLeft"><svg class="icon " aria-hidden="true"><use href="#icon-prev"></use></svg></button>
+        <button id="btn-next" class="icon-button ghost" aria-label="Next step" title="Next step" aria-keyshortcuts="ArrowRight"><svg class="icon " aria-hidden="true"><use href="#icon-next"></use></svg></button>
+      </div>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <label class="speed-control"><span>Speed</span>
+        <select id="speed" aria-label="Playback speed">
+          <option value="1800">0.5×</option><option value="900" selected>1×</option><option value="600">1.5×</option><option value="450">2×</option>
+        </select>
+      </label>
+      <span class="toolbar-spacer"></span>
+      <button id="btn-mode" class="mode-button is-live" title="Switch between Live and Replay"><span class="mode-dot"></span><span id="mode-label">Mode: Live</span></button>
+      <button id="btn-refresh" class="refresh-button" aria-label="Refresh state" title="Refresh state"><svg class="icon " aria-hidden="true"><use href="#icon-refresh"></use></svg><span>Refresh state</span></button>
+    </div>
+    <div id="execution-progress" class="progress-line" role="progressbar" aria-label="Flow progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div>
+
+    <div class="canvas-wrap" id="graph-canvas">
+      <svg id="topo" viewBox="0 0 1080 500" role="group" aria-label="Interactive Bottle component topology">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#6c80a2"/>
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#71deec"/>
+          </marker>
+        </defs>
+        <g id="graph-world">
+          <g id="edges" aria-hidden="true"></g>
+          <g id="nodes"></g>
+          <circle id="pulse" r="4" style="display:none" aria-hidden="true"></circle>
+        </g>
+      </svg>
+      <div class="canvas-caption"><svg class="icon " aria-hidden="true"><use href="#icon-graph"></use></svg>Cluster topology</div>
+      <div class="graph-footer">
+        <svg class="icon " aria-hidden="true"><use href="#icon-arrow"></use></svg><p id="status-banner">Run a command or apply the example to see events.</p>
+        <div class="zoom-controls" role="group" aria-label="Graph zoom">
+          <button id="zoom-out" class="icon-button ghost" aria-label="Zoom out" title="Zoom out" ><svg class="icon " aria-hidden="true"><use href="#icon-minus"></use></svg></button>
+          <output id="zoom-value" aria-label="Graph zoom">100%</output>
+          <button id="zoom-in" class="icon-button ghost" aria-label="Zoom in" title="Zoom in" ><svg class="icon " aria-hidden="true"><use href="#icon-plus"></use></svg></button>
+          <button id="zoom-fit" class="icon-button ghost" aria-label="Fit graph" title="Fit graph" ><svg class="icon " aria-hidden="true"><use href="#icon-fit"></use></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <section class="event-panel" id="event-panel" aria-labelledby="event-title">
+      <header class="event-header">
+        <svg class="icon " aria-hidden="true"><use href="#icon-event"></use></svg><h2 id="event-title">Event Timeline</h2>
+        <span id="step-counter" class="count">0 / 0</span>
+        <span class="keys" aria-hidden="true"><kbd>Space</kbd> play <kbd>←</kbd><kbd>→</kbd> step</span>
+        <button id="event-toggle" class="icon-button ghost" aria-label="Collapse Event Timeline" title="Collapse Event Timeline" aria-controls="event-content" aria-expanded="true"><svg class="icon " aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
+      </header>
+      <div id="event-content" class="event-content">
+        <div id="timeline" class="timeline" aria-label="Recorded events">
+          <div class="log-heading log-columns" aria-hidden="true"><span>#</span><span>Time</span><span>Event</span><span>Source</span><span>Destination</span><span>Description</span></div>
+          <div id="event-rows"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="inspector" id="inspector" aria-label="Inspector">
+    <header class="inspector-header"><svg class="icon " aria-hidden="true"><use href="#icon-inspect"></use></svg><h2>Inspector</h2><button id="hide-inspector" class="icon-button ghost" aria-label="Collapse Inspector" title="Collapse Inspector" ><svg class="icon " aria-hidden="true"><use href="#icon-right"></use></svg></button></header>
+    <div class="tabs" role="tablist" aria-label="Inspector views">
+      <button class="tab active" id="tab-step" type="button" role="tab" data-tab="step" aria-selected="true" aria-controls="inspector-body">Step Inspector</button>
+      <button class="tab" id="tab-state" type="button" role="tab" data-tab="state" aria-selected="false" aria-controls="inspector-body" tabindex="-1">Cluster State</button>
+      <button class="tab" id="tab-kv" type="button" role="tab" data-tab="kv" aria-selected="false" aria-controls="inspector-body" tabindex="-1">KV Store</button>
+    </div>
+    <div id="inspector-body" class="inspector-body" role="tabpanel" aria-labelledby="tab-step" tabindex="0"></div>
+  </section>
+</div>
+
+<dialog id="command-dialog" aria-labelledby="command-title">
+  <div class="dialog-header">
+    <h2 id="command-title">Run your own commands</h2>
+    <button id="close-commands">Back to live flow</button>
+  </div>
+  <form id="command-form" class="command-form">
+    <div class="command-fields">
+      <label>Command
+        <select id="command-name">
+          <option value="apply">apply · Create or update</option>
+          <option value="get">get · Read objects</option>
+          <option value="delete">delete · Remove an object</option>
+          <option value="nodes">nodes · List workers</option>
+          <option value="logs">logs · Inspect a Pod</option>
+        </select>
+      </label>
+      <label id="command-resource-label">Resource
+        <select id="command-resource">
+          <option value="pods">Pods</option><option value="services">Services</option>
+          <option value="endpoints">Endpoints</option><option value="nodes">Nodes</option>
+        </select>
+      </label>
+      <label id="command-namespace-label">Namespace
+        <input id="command-namespace" maxlength="253">
+      </label>
+      <label id="command-target-label">Name
+        <input id="command-target" maxlength="253" autocomplete="off">
+      </label>
+    </div>
+    <p id="command-guide" class="muted"></p>
+    <div class="manifest-fields" id="manifest-fields">
+      <div class="form-actions">
+        <label>Starter spec
+          <select id="manifest-kind">
+            <option value="stack">Pod + Service</option><option value="pods">Pod</option>
+            <option value="services">Service</option><option value="endpoints">Endpoints</option><option value="nodes">Node</option>
+          </select>
+        </label>
+        <button id="insert-spec" type="button">Load starter JSON</button>
+        <button id="download-spec" type="button">Download manifest.json</button>
+      </div>
+      <label>Manifest JSON <textarea id="manifest-editor" rows="10" spellcheck="false"></textarea></label>
+    </div>
+    <div class="form-actions">
+      <button id="run-command" class="primary" type="submit">Run in Bottle</button>
+      <button id="copy-cli" type="button">Copy CLI command</button>
+    </div>
+    <p class="muted">The same operations can run in a terminal. Keep this page in Live mode to watch the CLI events.</p>
+    <label>Terminal command <input id="cli-preview" readonly></label>
+    <p id="command-status" role="status" class="muted"></p>
+    <pre id="command-result" hidden></pre>
+  </form>
+</dialog>
+
+<script type="module" src="/viz/assets/studio.js"></script>
+</body>
+</html>

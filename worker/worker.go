@@ -12,6 +12,7 @@ import (
 	"github.com/jsndz/bottle/apiserver"
 	"github.com/jsndz/bottle/rpc"
 	pb "github.com/jsndz/bottle/rpc/proto"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
@@ -32,6 +33,7 @@ type Worker struct {
 	mu       sync.Mutex
 	stopCh   chan struct{}
 	stopOnce sync.Once
+	Recorder *viz.Recorder
 }
 
 func NewWorker(cfg WorkerConfig, pool *rpc.GlobalPool) *Worker {
@@ -113,6 +115,7 @@ func (w *Worker) runPod(pod *apiserver.Pod) {
 	cmd := exec.Command(c.Command[0], c.Command[1:]...)
 	if err := cmd.Start(); err != nil {
 		w.mu.Unlock()
+		w.recordProcess(pod, "START_FAILED", err.Error(), map[string]string{"node": w.Cfg.NodeName})
 		w.UpdatePodPhase(pod, "Failed")
 		return
 	}
@@ -120,6 +123,7 @@ func (w *Worker) runPod(pod *apiserver.Pod) {
 	w.running[podKey] = cmd
 	w.mu.Unlock()
 
+	w.recordProcess(pod, "START_PROCESS", "Started process on "+w.Cfg.NodeName, map[string]any{"node": w.Cfg.NodeName, "pid": cmd.Process.Pid})
 	w.UpdatePodPhase(pod, "Running")
 
 	go func() {
@@ -135,6 +139,17 @@ func (w *Worker) runPod(pod *apiserver.Pod) {
 			w.UpdatePodPhase(pod, "Succeeded")
 		}
 	}()
+}
+
+func (w *Worker) recordProcess(pod *apiserver.Pod, action, summary string, payload any) {
+	if w.Recorder == nil {
+		return
+	}
+	resource := viz.Resource("pods", pod.Metadata.Namespace, pod.Metadata.Name)
+	w.Recorder.Record(viz.FlowStep{
+		TraceID: viz.TraceID(resource, pod.Metadata.UID), Resource: resource,
+		From: "watchhub", To: "worker", Action: action, Summary: summary, Payload: viz.MarshalPayload(payload),
+	})
 }
 
 func (w *Worker) watchPods(ctx context.Context, ch <-chan *pb.Message) {

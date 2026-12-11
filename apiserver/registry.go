@@ -161,6 +161,17 @@ func (r *Registry[T]) Update(obj T) (T, error) {
 		return obj, ErrConflict
 	}
 
+	// Manifest updates often omit server-assigned metadata. Keep the object's
+	// identity stable so watch consumers can correlate changes to its creation.
+	var stored struct {
+		Metadata struct {
+			UID string `json:"uid"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal(rec.Value, &stored) == nil && stored.Metadata.UID != "" {
+		metadata.UID = stored.Metadata.UID
+	}
+
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return obj, err

@@ -65,6 +65,9 @@ type Controller struct {
 	reconciler Reconciler
 	stopch     chan struct{}
 	stopOnce   sync.Once
+
+	// Called for a decoded resource watch event before its key is queued.
+	onWatchEvent func(watch.Event)
 }
 
 func NewController(name, res, addr string, pool *rpc.GlobalPool, rec Reconciler) *Controller {
@@ -97,6 +100,9 @@ func (c *Controller) watchResource(ctx context.Context, ch <-chan *pb.Message) {
 			}
 			var ev watch.Event
 			if err := json.Unmarshal(msg.Payload, &ev); err == nil && ev.Key != "" {
+				if c.onWatchEvent != nil {
+					c.onWatchEvent(ev)
+				}
 				c.queue.Add(ev.Key)
 				continue
 			}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jsndz/bottle/apiserver"
+	"github.com/jsndz/bottle/viz"
 )
 
 func (s *Scheduler) Bind(ctx context.Context, pod *apiserver.Pod, nodeName string) error {
@@ -29,6 +30,14 @@ func (s *Scheduler) Bind(ctx context.Context, pod *apiserver.Pod, nodeName strin
 		return err
 	}
 
+	if s.Recorder != nil {
+		resource := viz.Resource("pods", binding.Namespace, binding.Name)
+		s.Recorder.Record(viz.FlowStep{
+			TraceID: viz.TraceID(resource, pod.Metadata.UID), Resource: resource,
+			From: "scheduler", To: "apiserver", Action: "REQUEST_BIND",
+			Summary: "Requested placement on " + nodeName, Payload: payload,
+		})
+	}
 	resp, err := s.client.Call(ctx, "pod.bind", payload, nil)
 	if err != nil {
 		return err

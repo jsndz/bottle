@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/jsndz/bottle/apiserver"
 	"github.com/jsndz/bottle/rpc"
 	pb "github.com/jsndz/bottle/rpc/proto"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
@@ -34,6 +36,14 @@ func (execIPTablesRunner) Run(args ...string) error {
 	return nil
 }
 
+type proxyRules struct {
+	Chain     string     `json:"chain"`
+	ClusterIP string     `json:"clusterIP"`
+	Port      int        `json:"port"`
+	Commands  [][]string `json:"commands"`
+	uid       string
+}
+
 // Proxy watches Services and Endpoints and reconciles iptables NAT rules.
 type Proxy struct {
 	client        *rpc.Client
@@ -43,6 +53,15 @@ type Proxy struct {
 	endpoints     map[string]apiserver.Endpoints
 	managedChains map[string]bool
 	cancel        context.CancelFunc
+	recorder      *viz.Recorder
+	installed     map[string]proxyRules
+}
+
+func (p *Proxy) SetRecorder(r *viz.Recorder) {
+	p.mu.Lock()
+	p.recorder = r
+	p.mu.Unlock()
+	r.AddSnapshot("iptables", p.snapshot)
 }
 
 func NewProxy(client *rpc.Client, runner IPTablesRunner) *Proxy {
@@ -55,6 +74,7 @@ func NewProxy(client *rpc.Client, runner IPTablesRunner) *Proxy {
 		services:      make(map[string]apiserver.Service),
 		endpoints:     make(map[string]apiserver.Endpoints),
 		managedChains: make(map[string]bool),
+		installed:     make(map[string]proxyRules),
 	}
 }
 
@@ -132,6 +152,10 @@ func (p *Proxy) Update() error {
 		return err
 	}
 
+	previous := p.installed
+	if p.recorder != nil {
+		p.installed = make(map[string]proxyRules)
+	}
 	for chain := range p.managedChains {
 		_ = p.runner.Run("-F", chain)
 		_ = p.runner.Run("-X", chain)
@@ -158,13 +182,20 @@ func (p *Proxy) Update() error {
 		}
 		p.managedChains[chain] = true
 
-		if err := p.runner.Run(
+		jump := []string{
 			"-A", bottleServicesChain,
-			"-d", svc.Spec.ClusterIP+"/32",
+			"-d", svc.Spec.ClusterIP + "/32",
 			"-p", "tcp", "--dport", strconv.Itoa(svc.Spec.Port),
 			"-j", chain,
-		); err != nil {
+		}
+		if err := p.runner.Run(jump...); err != nil {
 			return err
+		}
+
+		rules := proxyRules{Chain: chain, ClusterIP: svc.Spec.ClusterIP, Port: svc.Spec.Port, uid: svc.Metadata.UID}
+		if p.recorder != nil {
+			rules.Commands = append(rules.Commands, append([]string{"iptables", "-t", "nat"}, jump...))
+			p.installed[k] = rules
 		}
 
 		n := len(ep.Subsets)
@@ -177,9 +208,41 @@ func (p *Proxy) Update() error {
 			if err := p.runner.Run(args...); err != nil {
 				return err
 			}
+			if p.recorder != nil {
+				rules.Commands = append(rules.Commands, append([]string{"iptables", "-t", "nat"}, args...))
+				p.installed[k] = rules
+			}
+		}
+		if p.recorder != nil {
+			p.recordRules(k, rules, "PROGRAM_IPTABLES",
+				fmt.Sprintf("%s:%d → [%s]", svc.Spec.ClusterIP, svc.Spec.Port, strings.Join(ep.Subsets, ", ")))
+		}
+	}
+	for key, rules := range previous {
+		if _, exists := p.installed[key]; !exists {
+			p.recordRules(key, rules, "REMOVE_IPTABLES", "Removed routing through "+rules.Chain)
 		}
 	}
 	return nil
+}
+
+func (p *Proxy) recordRules(key string, rules proxyRules, action, summary string) {
+	resource := "services/" + key
+	p.recorder.Record(viz.FlowStep{
+		TraceID: viz.TraceID(resource, rules.uid), Resource: resource,
+		From: "proxy", To: "iptables", Action: action, Summary: summary,
+		Payload: viz.MarshalPayload(rules),
+	})
+}
+
+func (p *Proxy) snapshot() any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make(map[string]proxyRules, len(p.installed))
+	for key, rules := range p.installed {
+		out[key] = rules
+	}
+	return out
 }
 
 func (p *Proxy) syncAll(ctx context.Context) error {
@@ -234,6 +297,7 @@ func (p *Proxy) watchLoop(ctx context.Context, ch <-chan *pb.Message, isService 
 				var svc apiserver.Service
 				if json.Unmarshal(raw, &svc) == nil {
 					k := resourceKey(svc.Metadata.Namespace, svc.Metadata.Name)
+					p.recordWatch(ev, k, svc.Metadata.UID)
 					if ev.Type == watch.DELETE {
 						delete(p.services, k)
 					} else {
@@ -244,6 +308,7 @@ func (p *Proxy) watchLoop(ctx context.Context, ch <-chan *pb.Message, isService 
 				var ep apiserver.Endpoints
 				if json.Unmarshal(raw, &ep) == nil {
 					k := resourceKey(ep.Metadata.Namespace, ep.Metadata.Name)
+					p.recordWatch(ev, k, p.services[k].Metadata.UID)
 					if ev.Type == watch.DELETE {
 						delete(p.endpoints, k)
 					} else {
@@ -252,7 +317,31 @@ func (p *Proxy) watchLoop(ctx context.Context, ch <-chan *pb.Message, isService 
 				}
 			}
 			p.mu.Unlock()
-			_ = p.Update()
+			if err := p.Update(); err != nil {
+				p.mu.Lock()
+				if p.recorder != nil {
+					resource := strings.TrimPrefix(ev.Key, "/registry/")
+					service := strings.Replace(resource, "endpoints/", "services/", 1)
+					p.recorder.Record(viz.FlowStep{
+						TraceResource: service, Resource: resource, From: "proxy", To: "iptables",
+						Action: "IPTABLES_ERROR", Summary: err.Error(),
+					})
+				}
+				p.mu.Unlock()
+			}
 		}
 	}
+}
+
+func (p *Proxy) recordWatch(ev watch.Event, key, uid string) {
+	if p.recorder == nil {
+		return
+	}
+	service := "services/" + key
+	resource := strings.TrimPrefix(ev.Key, "/registry/")
+	p.recorder.Record(viz.FlowStep{
+		TraceID: viz.TraceID(service, uid), TraceResource: service, Resource: resource,
+		From: "watchhub", To: "proxy", Action: "WATCH_" + string(ev.Type),
+		Summary: "Received change to " + resource,
+	})
 }

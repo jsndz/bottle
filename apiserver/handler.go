@@ -66,6 +66,7 @@ func (s *Server) handleGetPod(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readGet, s.pods.KeyPath(ns, name), 1, pod.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, pod)
 }
 
@@ -80,6 +81,7 @@ func (s *Server) handleListOrWatchPods(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readList, s.pods.KeyPrefix(ns), len(list.Items), list.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -133,6 +135,7 @@ func (s *Server) handleGetNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readGet, s.nodes.KeyPath("", name), 1, node.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, node)
 }
 
@@ -146,6 +149,7 @@ func (s *Server) handleListOrWatchNodes(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readList, s.nodes.KeyPrefix(""), len(list.Items), list.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -206,6 +210,7 @@ func (s *Server) handleGetService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readGet, s.services.KeyPath(ns, name), 1, svc.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, svc)
 }
 
@@ -220,6 +225,7 @@ func (s *Server) handleListOrWatchServices(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readList, s.services.KeyPrefix(ns), len(list.Items), list.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -282,6 +288,7 @@ func (s *Server) handleGetEndpoints(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readGet, s.endpoints.KeyPath(ns, name), 1, ep.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, ep)
 }
 
@@ -296,6 +303,7 @@ func (s *Server) handleListOrWatchEndpoints(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
+	s.recordRead(readList, s.endpoints.KeyPrefix(ns), len(list.Items), list.Metadata.ResourceVersion)
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -677,6 +685,7 @@ func (s *Server) handleUpdatePodStatusRPC(ctx context.Context, m *proto.Message)
 		pod.Status.StartTime = update.StartTime
 	}
 
+	s.recordPodStatusRequest(pod, update)
 	updated, err := s.pods.Update(pod)
 	if err != nil {
 		return rpc.NewUnaryResponse(m, nil, err.Error())

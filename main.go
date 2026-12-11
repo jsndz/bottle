@@ -9,10 +9,12 @@ import (
 
 	"github.com/jsndz/bottle/app"
 	"github.com/jsndz/bottle/rpc"
+	"github.com/jsndz/bottle/viz"
 )
 
 type cliOptions struct {
 	mode         string
+	visualize    bool
 	controlPlane app.ControlPlaneConfig
 	worker       app.WorkerNodeConfig
 }
@@ -27,6 +29,7 @@ func parseCLIOptions() cliOptions {
 	flag.StringVar(&opts.worker.NodeName, "node-name", app.DefaultNodeName(), "Worker node name")
 	flag.StringVar(&opts.worker.WorkerAddr, "worker-addr", "127.0.0.1:9091", "Worker RPC listen address")
 	flag.BoolVar(&opts.worker.EnableProxy, "enable-proxy", false, "Enable iptables Proxy on worker (requires root)")
+	flag.BoolVar(&opts.visualize, "viz", true, "Record and serve cluster flow visualization")
 	flag.Parse()
 
 	opts.worker.RPCAddr = opts.controlPlane.RPCAddr
@@ -43,6 +46,11 @@ func main() {
 	defer stop()
 
 	pool := rpc.NewGlobalPool()
+	if opts.visualize && opts.mode != "worker" {
+		rec := viz.NewRecorder()
+		opts.controlPlane.Recorder = rec
+		opts.worker.Recorder = rec
+	}
 
 	if opts.mode == "all" || opts.mode == "control-plane" {
 		if err := app.StartControlPlane(ctx, opts.controlPlane, pool); err != nil {

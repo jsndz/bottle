@@ -5,39 +5,44 @@ import (
 	"net/http"
 
 	"github.com/jsndz/bottle/kv"
+	"github.com/jsndz/bottle/viz"
 	"github.com/jsndz/bottle/watch"
 )
 
 type Server struct {
 	httpServer *http.Server
+	httpMux    *http.ServeMux
 	pods       *PodRegistry
 	nodes      *NodeRegistry
 	services   *ServiceRegistry
 	endpoints  *EndpointsRegistry
+	store      *kv.KVStore
 	hub        *watch.WatchHub
+	recorder   *viz.Recorder
 }
 
 func NewServer(addr string, store *kv.KVStore, hub *watch.WatchHub) *Server {
 	vip, _ := NewVIPAllocator("10.96.0.0/16")
 	s := &Server{
+		httpMux:   http.NewServeMux(),
 		pods:      NewPodRegistry(store),
 		nodes:     NewNodeRegistry(store),
 		services:  NewServiceRegistry(store, vip),
 		endpoints: NewEndpointsRegistry(store),
 		hub:       hub,
+		store:     store,
 	}
 
-	mux := http.NewServeMux()
-	s.registerRoutes(mux)
-
+	s.registerAPIRoutes()
 	s.httpServer = &http.Server{
 		Addr:    addr,
-		Handler: mux,
+		Handler: s.httpMux,
 	}
 	return s
 }
 
-func (s *Server) registerRoutes(mux *http.ServeMux) {
+func (s *Server) registerAPIRoutes() {
+	mux := s.httpMux
 	mux.HandleFunc("POST /api/v1/namespaces/{ns}/pods", s.handleCreatePod)
 	mux.HandleFunc("GET /api/v1/namespaces/{ns}/pods/{name}", s.handleGetPod)
 	mux.HandleFunc("GET /api/v1/namespaces/{ns}/pods", s.handleListOrWatchPods)
