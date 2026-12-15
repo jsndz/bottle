@@ -6,10 +6,49 @@ let snapshot = null;
 let snapshotLoading = false;
 let snapshotError = false;
 
-function renderComponent(body, id, trace, onSelectStep) {
+function ioStage(kind, label, text) {
+  const stage = element("div", "", `io-stage ${kind}`);
+  stage.append(element("span", label, "io-stage-label"), element("span", text, "io-stage-text"));
+  return stage;
+}
+
+function renderComponent(body, id, trace, onSelectStep, onOpenKV, onOpenModal) {
   const component = components[id];
-  body.append(element("span", "COMPONENT", "trace-kind"), element("h3", component.label, "inspect-title"),
+  const meta = element("div", "", "component-meta");
+  meta.append(element("span", "COMPONENT", "trace-kind"));
+  if (component.layer) meta.append(element("span", component.layer, "component-layer"));
+  body.append(meta, element("h3", component.label, "inspect-title"),
     element("p", component.detail, "muted"));
+
+  const ioCard = element("div", "", "io-card");
+  ioCard.append(
+    ioStage("is-in", "Input", component.input),
+    element("div", "↓", "io-stage-arrow"),
+    ioStage("is-comp", "Component", component.sub),
+    element("div", "↓", "io-stage-arrow"),
+    ioStage("is-out", "Output", component.output),
+  );
+  body.append(ioCard);
+
+  if (onOpenModal) {
+    const animButton = element("button", "Animate data flow", "kv-jump-btn primary");
+    animButton.onclick = () => onOpenModal(id);
+    body.append(animButton);
+  }
+
+  if (component.responsibilities?.length) {
+    body.append(element("h3", "What it does"));
+    const list = element("ul", "", "resp-list");
+    for (const item of component.responsibilities) list.append(element("li", item));
+    body.append(list);
+  }
+
+  if (id === "kv" && onOpenKV) {
+    const kvButton = element("button", "Browse live KV Store", "kv-jump-btn");
+    kvButton.onclick = onOpenKV;
+    body.append(kvButton);
+  }
+
   const matching = (trace?.steps ?? []).map((step, index) => ({ step, index }))
     .filter(({ step }) => step.from === id || step.to === id);
   body.append(element("h3", `Events in this flow · ${matching.length}`));
@@ -22,7 +61,7 @@ function renderComponent(body, id, trace, onSelectStep) {
   }
 }
 
-export function renderInspector({ tab, selectedNode, step, trace, recordings, onSelectStep, onSelectTrace }) {
+export function renderInspector({ tab, selectedNode, step, trace, recordings, onSelectStep, onSelectTrace, onOpenKV, onOpenModal }) {
   const body = $("inspector-body");
   body.replaceChildren();
   if (tab === "kv") {
@@ -34,7 +73,7 @@ export function renderInspector({ tab, selectedNode, step, trace, recordings, on
     return;
   }
   if (selectedNode) {
-    renderComponent(body, selectedNode, trace, onSelectStep);
+    renderComponent(body, selectedNode, trace, onSelectStep, onOpenKV, onOpenModal);
     return;
   }
   if (!step) {

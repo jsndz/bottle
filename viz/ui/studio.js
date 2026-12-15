@@ -1,3 +1,4 @@
+import { openComponentModal } from "./component-modal.js";
 import { $ } from "./dom.js";
 import { renderRecordingList, renderTimeline } from "./flow-view.js";
 import { highlightStep, mountTopology, selectComponent } from "./graph.js";
@@ -42,6 +43,8 @@ function renderInspector() {
     recordings: traces,
     onSelectStep: selectStep,
     onSelectTrace: startReplay,
+    onOpenKV: () => activateTab("kv"),
+    onOpenModal: openComponentModal,
   });
 }
 
@@ -54,7 +57,7 @@ function refreshSnapshot() {
 function inspectComponent(id) {
   selectedNode = id;
   setPanel("inspector", true);
-  activateTab(id === "kv" ? "kv" : "step", true);
+  activateTab("step", true);
   selectComponent(id);
   if (matchMedia("(max-width: 875px)").matches) $("inspector").scrollIntoView({ block: "nearest" });
 }
@@ -285,7 +288,7 @@ setInterval(() => {
   if (activeTab !== "step" && !$("inspector").inert) refreshSnapshot();
 }, 2500);
 
-mountTopology(inspectComponent);
+mountTopology(inspectComponent, openComponentModal);
 mountWorkflows({
   goLive,
   refreshSnapshot,

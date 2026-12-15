@@ -119,6 +119,12 @@
           <marker id="arrow-active" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#71deec"/>
           </marker>
+          <marker id="arrow-in" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#72e0ee"/>
+          </marker>
+          <marker id="arrow-out" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#c8f774"/>
+          </marker>
         </defs>
         <g id="graph-world">
           <g id="edges" aria-hidden="true"></g>
@@ -127,6 +133,13 @@
         </g>
       </svg>
       <div class="canvas-caption"><svg class="icon " aria-hidden="true"><use href="#icon-graph"></use></svg>Cluster topology</div>
+      <div id="io-preview" class="io-preview" aria-live="polite" hidden>
+        <span class="io-pill io-in"><strong>In</strong> <span id="io-preview-in"></span></span>
+        <span class="io-arrow" aria-hidden="true">→</span>
+        <span class="io-comp" id="io-preview-name"></span>
+        <span class="io-arrow" aria-hidden="true">→</span>
+        <span class="io-pill io-out"><strong>Out</strong> <span id="io-preview-out"></span></span>
+      </div>
       <div class="graph-footer">
         <svg class="icon " aria-hidden="true"><use href="#icon-arrow"></use></svg><p id="status-banner">Run a command or apply the example to see events.</p>
         <div class="zoom-controls" role="group" aria-label="Graph zoom">
@@ -217,6 +230,29 @@
     <p id="command-status" role="status" class="muted"></p>
     <pre id="command-result" hidden></pre>
   </form>
+</dialog>
+
+<dialog id="component-dialog" class="component-dialog" aria-labelledby="component-modal-title">
+  <div class="dialog-header">
+    <div>
+      <span id="component-modal-layer" class="component-layer"></span>
+      <h2 id="component-modal-title"></h2>
+    </div>
+    <div class="dialog-actions">
+      <button id="replay-component-anim" type="button">Replay</button>
+      <button id="close-component-modal" type="button">Close</button>
+    </div>
+  </div>
+  <p id="component-modal-detail" class="muted"></p>
+  <p id="component-modal-note" class="modal-note" hidden></p>
+  <div class="component-anim-wrap">
+    <div class="component-anim-bar">
+      <span id="component-anim-stage" class="anim-stage-pill" role="status"></span>
+    </div>
+    <svg id="component-anim-svg" class="component-anim-svg" role="img" aria-label="Animated component input and output flow"></svg>
+  </div>
+  <h3>What it does</h3>
+  <ul id="component-modal-resp" class="resp-list"></ul>
 </dialog>
 
 <script type="module" src="/viz/assets/studio.js"></script>

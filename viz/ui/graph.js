@@ -3,27 +3,95 @@ import { routeTopology } from "./topology.js";
 
 export const components = {
   client: { x: 100, y: 240, label: "API Client", sub: "Browser or CLI", icon: "terminal", color: "#a8c1ff",
-    detail: "Sends commands to Bottle and receives the API response. Browser commands and bottlectl use the same API." },
+    layer: "Entry",
+    input: "User CLI command (bottlectl) or browser action",
+    output: "HTTP/RPC request to API Server or DNS lookup",
+    detail: "Sends commands to Bottle and receives the API response. Browser commands and bottlectl use the same API.",
+    responsibilities: [
+      "Submits create, get, and delete requests for Pods, Services, Endpoints, and Nodes.",
+      "Resolves Service DNS names via the DNS Server when replaying or reaching a Service.",
+    ] },
   apiserver: { x: 330, y: 240, label: "API Server", sub: "Request validation", icon: "server", color: "#93bafd",
-    detail: "Validates HTTP and RPC requests, applies resource defaults, and reads or writes data in the KV Store." },
+    layer: "Control Plane",
+    input: "HTTP/RPC requests from Client, Scheduler, Worker, or Controllers",
+    output: "Validated resource writes to KV Store & API responses",
+    detail: "Validates HTTP and RPC requests, applies resource defaults, and reads or writes data in the KV Store.",
+    responsibilities: [
+      "Acts as the single front door for clients, controllers, scheduler, and workers.",
+      "Validates manifests, assigns defaults, and persists state changes to the KV Store.",
+    ] },
   kv: { x: 560, y: 240, label: "KV Store", sub: "Versioned resources", icon: "database", color: "#72e0ee",
-    detail: "Stores the current and previous versions of cluster resources. A committed write becomes a WatchHub event." },
+    layer: "Storage & Events",
+    input: "Resource reads & writes from API Server",
+    output: "Committed MVCC revisions emitted to WatchHub",
+    detail: "Stores the current and previous versions of cluster resources. A committed write becomes a WatchHub event.",
+    responsibilities: [
+      "Maintains an MVCC-versioned key/value registry under /registry/ with monotonic revisions.",
+      "Emits committed write events to WatchHub so downstream components react in order.",
+    ] },
   watchhub: { x: 790, y: 240, label: "WatchHub", sub: "Change fan-out", icon: "watch", color: "#b4b9ff",
-    detail: "Publishes committed resource changes to components watching the relevant registry prefix." },
+    layer: "Storage & Events",
+    input: "Committed write events from KV Store",
+    output: "Prefix-filtered change events to subscribed watchers",
+    detail: "Publishes committed resource changes to components watching the relevant registry prefix.",
+    responsibilities: [
+      "Fans out KV Store create, update, and delete events to subscribed watchers.",
+      "Decouples storage writes from the scheduler, workers, controllers, DNS, and proxy.",
+    ] },
   "vip-allocator": { x: 100, y: 146, label: "VIP Allocator", sub: "Service ClusterIP", icon: "vip", color: "#96e7b7",
-    detail: "Reserves a virtual IP for each new Service so clients have a stable destination while Pods change." },
+    layer: "Networking",
+    input: "New Service manifest from API Server",
+    output: "Unique ClusterIP assigned from the service CIDR",
+    detail: "Reserves a virtual IP for each new Service so clients have a stable destination while Pods change.",
+    responsibilities: [
+      "Allocates a unique ClusterIP from the service CIDR when a Service is created.",
+      "Gives clients and DNS a stable virtual address independent of Pod restarts.",
+    ] },
   scheduler: { x: 560, y: 146, label: "Scheduler", sub: "Pod placement", icon: "scheduler", color: "#f5c787",
-    detail: "Filters and scores available nodes, then requests a bind between the Pod and the selected worker." },
+    layer: "Control Plane",
+    input: "Unscheduled Pod watch event from WatchHub",
+    output: "Pod-to-Node bind request to API Server",
+    detail: "Filters and scores available nodes, then requests a bind between the Pod and the selected worker.",
+    responsibilities: [
+      "Watches for unscheduled Pods that do not yet have a node assignment.",
+      "Filters eligible nodes, scores candidates, and binds the Pod via the API Server.",
+    ] },
   worker: { x: 560, y: 52, label: "Worker", sub: "Pod processes", icon: "worker", color: "#f4bcdd",
-    detail: "Launches a Pod's configured process and reports its execution phase and Pod IP back to the API Server." },
+    layer: "Node Agent",
+    input: "Bound Pod watch event from WatchHub",
+    output: "Running Pod process & phase/IP status update to API Server",
+    detail: "Launches a Pod's configured process and reports its execution phase and Pod IP back to the API Server.",
+    responsibilities: [
+      "Watches for Pods bound to its node and starts their configured runtime process.",
+      "Updates Pod status (phase and Pod IP) in the API Server as lifecycle state changes.",
+    ] },
   "endpoints-ctrl": { x: 560, y: 344, label: "Endpoints Controller", sub: "Selector reconciliation", icon: "endpoints", color: "#8ddfdc",
-    detail: "Selects running Pods whose labels match the Service selector and writes the resulting backend addresses." },
+    layer: "Control Plane",
+    input: "Pod & Service watch events from WatchHub",
+    output: "Reconciled Endpoint Pod IP subsets to API Server",
+    detail: "Selects running Pods whose labels match the Service selector and writes the resulting backend addresses.",
+    responsibilities: [
+      "Watches Pod and Service changes to keep Service Endpoints in sync.",
+      "Publishes ready Pod IPs as Endpoint subsets so the Service Proxy can route traffic.",
+    ] },
   dns: { x: 560, y: 450, label: "DNS Server", sub: "Service discovery", icon: "dns", color: "#81dfbc",
-    detail: "Maps Service names, such as backend.default.svc.bottle, to their ClusterIP and answers DNS queries." },
+    layer: "Networking",
+    input: "Service watch updates & *.svc.bottle DNS queries",
+    output: "Resolved Service ClusterIP answer",
+    detail: "Maps Service names, such as backend.default.svc.bottle, to their ClusterIP and answers DNS queries.",
+    responsibilities: [
+      "Maintains in-cluster DNS records synced from Services via the API Server and WatchHub.",
+      "Resolves <service>.<namespace>.svc.bottle queries to the Service's ClusterIP.",
+    ] },
   proxy: { x: 1020, y: 240, label: "Service Proxy", sub: "Route configuration", icon: "proxy", color: "#91bfff",
-    detail: "Watches Services and Endpoints, then configures rules to send traffic from a ClusterIP to a matching Pod." },
-  iptables: { x: 1020, y: 344, label: "iptables", sub: "Traffic forwarding", icon: "firewall", color: "#9ed4a2",
-    detail: "Applies the NAT rules from the Service Proxy. The proxy must be enabled to record live rule programming." },
+    layer: "Networking",
+    input: "Service & Endpoint watch events from WatchHub",
+    output: "Computed NAT forwarding rules applied via iptables",
+    detail: "Watches Services and Endpoints, then configures iptables NAT rules to send traffic from a ClusterIP to a matching Pod.",
+    responsibilities: [
+      "Watches Service ClusterIPs and Endpoint target lists from WatchHub.",
+      "Computes DNAT forwarding rules and installs them via iptables on the worker node (requires --enable-proxy).",
+    ] },
 };
 
 // Port offsets keep independent directions and adjacent links in separate lanes.
@@ -44,7 +112,6 @@ const EDGES = [
   ["apiserver", "bottom", -22, "dns", "left", -12, true],
   ["client", "bottom", 0, "dns", "left", 12, true],
   ["watchhub", "right", 0, "proxy", "left", 0],
-  ["proxy", "bottom", 0, "iptables", "top", 0],
 ];
 
 const NODE_WIDTH = 174;
@@ -124,7 +191,7 @@ function layoutTopology() {
   if (highlightedStep) highlightStep(highlightedStep);
 }
 
-export function mountTopology(onInspect) {
+export function mountTopology(onInspect, onOpenModal) {
   for (const [id, node] of Object.entries(components)) {
     const group = svgElement("g", {
       class: "graph-node",
@@ -143,8 +210,39 @@ export function mountTopology(onInspect) {
     glyph.setAttribute("height", 18);
     const label = svgElement("text", { class: "node-label" });
     const sub = svgElement("text", { class: "node-sub" });
-    group.append(title, box, background, glyph, label, sub);
+    const eyeButton = svgElement("g", {
+      class: "node-eye-btn", role: "button", tabindex: "0",
+      "aria-label": `Animate ${node.label} data flow`,
+    });
+    const eyeTitle = svgElement("title");
+    eyeTitle.textContent = `Animate ${node.label} data flow`;
+    const eyeHit = svgElement("rect", {
+      class: "node-eye-hit", x: NODE_WIDTH / 2 - 26, y: -NODE_HEIGHT / 2 + 2, width: 24, height: 24, rx: 6,
+    });
+    const badge = icon("watch", "node-info-badge");
+    badge.setAttribute("x", NODE_WIDTH / 2 - 20);
+    badge.setAttribute("y", -NODE_HEIGHT / 2 + 7);
+    badge.setAttribute("width", 13);
+    badge.setAttribute("height", 13);
+    badge.setAttribute("aria-hidden", "true");
+    eyeButton.append(eyeTitle, eyeHit, badge);
+    eyeButton.onclick = event => {
+      event.stopPropagation();
+      onOpenModal?.(id);
+    };
+    eyeButton.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenModal?.(id);
+      }
+    };
+    group.append(title, box, background, glyph, label, sub, eyeButton);
     group.onclick = () => onInspect(id);
+    group.onpointerenter = () => previewComponent(id);
+    group.onpointerleave = () => previewComponent(null);
+    group.onfocus = () => previewComponent(id);
+    group.onblur = () => previewComponent(null);
     group.onkeydown = event => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -235,6 +333,45 @@ export function selectComponent(selectedID) {
     node.classList.toggle("selected", selected);
     node.setAttribute("aria-pressed", selected);
   });
+}
+
+function previewComponent(id) {
+  const topo = $("topo");
+  const hud = $("io-preview");
+  topo.classList.toggle("is-previewing", Boolean(id));
+  $("nodes").querySelectorAll(".is-preview-target, .is-preview-neighbor").forEach(node => {
+    node.classList.remove("is-preview-target", "is-preview-neighbor");
+  });
+  $("edges").querySelectorAll(".preview-in, .preview-out").forEach(edge => {
+    edge.classList.remove("preview-in", "preview-out");
+  });
+  if (!id || !components[id]) {
+    if (hud) hud.hidden = true;
+    return;
+  }
+
+  const neighbors = new Set([id]);
+  $("nodes").querySelector(`[data-component="${id}"]`)?.classList.add("is-preview-target");
+  $("edges").querySelectorAll(`[data-to="${id}"]`).forEach(edge => {
+    edge.classList.add("preview-in");
+    if (edge.dataset.from) neighbors.add(edge.dataset.from);
+  });
+  $("edges").querySelectorAll(`[data-from="${id}"]`).forEach(edge => {
+    edge.classList.add("preview-out");
+    if (edge.dataset.to) neighbors.add(edge.dataset.to);
+  });
+  for (const neighborID of neighbors) {
+    if (neighborID !== id) {
+      $("nodes").querySelector(`[data-component="${neighborID}"]`)?.classList.add("is-preview-neighbor");
+    }
+  }
+  if (hud) {
+    const comp = components[id];
+    $("io-preview-in").textContent = comp.input;
+    $("io-preview-name").textContent = comp.label;
+    $("io-preview-out").textContent = comp.output;
+    hud.hidden = false;
+  }
 }
 
 export function highlightStep(step) {
