@@ -1,0 +1,77 @@
+{
+  "nodes": {
+    "items": [
+      {
+        "metadata": { "name": "worker-1" },
+        "spec": { "address": "127.0.0.1:9091" }
+      }
+    ]
+  },
+  "pods": {
+    "items": [
+      {
+        "metadata": { "name": "backend-1", "namespace": "default" },
+        "status": { "phase": "Running", "podIP": "10.244.0.2" }
+      },
+      {
+        "metadata": { "name": "frontend-1", "namespace": "default" },
+        "status": { "phase": "Running", "podIP": "10.244.0.3" }
+      }
+    ]
+  },
+  "services": {
+    "items": [
+      {
+        "metadata": { "name": "backend", "namespace": "default" },
+        "spec": { "clusterIP": "10.96.0.10", "port": 80 }
+      },
+      {
+        "metadata": { "name": "frontend", "namespace": "default" },
+        "spec": { "clusterIP": "10.96.0.11", "port": 80 }
+      }
+    ]
+  },
+  "endpoints": {
+    "items": [
+      {
+        "metadata": { "name": "backend", "namespace": "default" },
+        "subsets": ["10.244.0.2:9001"]
+      },
+      {
+        "metadata": { "name": "frontend", "namespace": "default" },
+        "subsets": ["10.244.0.3:8081"]
+      }
+    ]
+  },
+  "dns": {
+    "backend.default.svc.bottle": "10.96.0.10",
+    "frontend.default.svc.bottle": "10.96.0.11"
+  },
+  "iptables": {
+    "default/backend": {
+      "chain": "BOTTLE-SVC-BACKEND",
+      "commands": [
+        ["iptables", "-t", "nat", "-A", "BOTTLE-SERVICES", "-d", "10.96.0.10/32", "-p", "tcp", "--dport", "80", "-j", "BOTTLE-SVC-BACKEND"],
+        ["iptables", "-t", "nat", "-A", "BOTTLE-SVC-BACKEND", "-p", "tcp", "-j", "DNAT", "--to-destination", "10.244.0.2:9001"]
+      ]
+    },
+    "default/frontend": {
+      "chain": "BOTTLE-SVC-FRONTEND",
+      "commands": [
+        ["iptables", "-t", "nat", "-A", "BOTTLE-SERVICES", "-d", "10.96.0.11/32", "-p", "tcp", "--dport", "80", "-j", "BOTTLE-SVC-FRONTEND"],
+        ["iptables", "-t", "nat", "-A", "BOTTLE-SVC-FRONTEND", "-p", "tcp", "-j", "DNAT", "--to-destination", "10.244.0.3:8081"]
+      ]
+    }
+  },
+  "kv": {
+    "revision": 19,
+    "keys": [
+      { "key": "/registry/nodes/worker-1", "created": 1, "modified": 1, "version": 1 },
+      { "key": "/registry/pods/default/backend-1", "created": 11, "modified": 13, "version": 3 },
+      { "key": "/registry/services/default/backend", "created": 14, "modified": 14, "version": 1 },
+      { "key": "/registry/endpoints/default/backend", "created": 15, "modified": 15, "version": 1 },
+      { "key": "/registry/pods/default/frontend-1", "created": 16, "modified": 18, "version": 3 },
+      { "key": "/registry/services/default/frontend", "created": 19, "modified": 19, "version": 1 }
+    ]
+  }
+}

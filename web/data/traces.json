@@ -1,0 +1,500 @@
+[
+  {
+    "id": "deployment/default/example-app#full-01",
+    "title": "Full deployment · example/app.json",
+    "omitted": 0,
+    "steps": [
+      {
+        "id": 0,
+        "traceId": "deployment/default/example-app#full-01",
+        "traceResource": "deployment/default/example-app",
+        "timestamp": 1734250000900,
+        "from": "client",
+        "to": "apiserver",
+        "action": "APPLY_MANIFEST",
+        "resource": "example/app.json",
+        "summary": "bottlectl apply -f example/app.json (2 Pods + 2 Services)",
+        "payload": { "resources": ["Pod/backend-1", "Service/backend", "Pod/frontend-1", "Service/frontend"] }
+      },
+      {
+        "id": 999,
+        "traceId": "deployment/default/example-app#full-01",
+        "traceResource": "deployment/default/example-app",
+        "timestamp": 1734250020500,
+        "from": "apiserver",
+        "to": "client",
+        "action": "DEPLOYMENT_READY",
+        "resource": "example/app.json",
+        "summary": "All Pods running, Endpoints reconciled, DNS & iptables routes active",
+        "related": [
+          "pods/default/backend-1#pod-backend-01",
+          "services/default/backend#svc-backend-01",
+          "pods/default/frontend-1#pod-frontend-01",
+          "services/default/frontend#svc-frontend-01"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "services/default/backend#svc-backend-01",
+    "title": "Service default/backend",
+    "omitted": 0,
+    "steps": [
+      {
+        "id": 101,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010100,
+        "from": "client",
+        "to": "apiserver",
+        "action": "HTTP_CREATE_SERVICE",
+        "resource": "services/default/backend",
+        "summary": "POST /api/v1/namespaces/default/services (backend:80 → 9001)",
+        "payload": {
+          "typeMeta": { "kind": "Service", "apiVersion": "v1" },
+          "metadata": { "name": "backend", "namespace": "default" },
+          "spec": { "selector": "app=backend", "port": 80, "targetPort": 9001 }
+        }
+      },
+      {
+        "id": 102,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010112,
+        "from": "apiserver",
+        "to": "vip-allocator",
+        "action": "ALLOCATE_VIP",
+        "resource": "services/default/backend",
+        "summary": "Allocated ClusterIP 10.96.0.10 from service CIDR",
+        "payload": { "service": "default/backend", "clusterIP": "10.96.0.10", "cidr": "10.96.0.0/16" }
+      },
+      {
+        "id": 103,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010124,
+        "from": "apiserver",
+        "to": "kv",
+        "action": "KV_PUT",
+        "resource": "services/default/backend",
+        "summary": "Committed /registry/services/default/backend at revision 14",
+        "payload": { "key": "/registry/services/default/backend", "revision": 14, "clusterIP": "10.96.0.10" }
+      },
+      {
+        "id": 104,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010131,
+        "from": "kv",
+        "to": "watchhub",
+        "action": "WATCH_EMIT",
+        "resource": "services/default/backend",
+        "summary": "Emitted ADDED event for /registry/services/default/backend",
+        "payload": { "type": "ADDED", "key": "/registry/services/default/backend", "revision": 14 }
+      },
+      {
+        "id": 105,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010142,
+        "from": "watchhub",
+        "to": "endpoints-ctrl",
+        "action": "WATCH_NOTIFY",
+        "resource": "services/default/backend",
+        "summary": "Notified Endpoints Controller of Service default/backend",
+        "payload": { "selector": "app=backend", "service": "default/backend" }
+      },
+      {
+        "id": 106,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010158,
+        "from": "endpoints-ctrl",
+        "to": "apiserver",
+        "action": "UPDATE_ENDPOINTS",
+        "resource": "endpoints/default/backend",
+        "summary": "Reconciled Endpoints default/backend → [10.244.0.2:9001]",
+        "payload": { "service": "default/backend", "subsets": ["10.244.0.2:9001"] },
+        "related": ["pods/default/backend-1#pod-backend-01"]
+      },
+      {
+        "id": 107,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010170,
+        "from": "watchhub",
+        "to": "dns",
+        "action": "UPDATE_DNS",
+        "resource": "services/default/backend",
+        "summary": "Registered backend.default.svc.bottle → 10.96.0.10",
+        "payload": { "domain": "backend.default.svc.bottle", "clusterIP": "10.96.0.10" }
+      },
+      {
+        "id": 108,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010185,
+        "from": "watchhub",
+        "to": "proxy",
+        "action": "WATCH_NOTIFY",
+        "resource": "services/default/backend",
+        "summary": "Service Proxy received Service + Endpoints update for default/backend",
+        "payload": { "clusterIP": "10.96.0.10", "port": 80, "subsets": ["10.244.0.2:9001"] }
+      },
+      {
+        "id": 109,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010210,
+        "from": "proxy",
+        "to": "apiserver",
+        "action": "PROGRAM_IPTABLES",
+        "resource": "services/default/backend",
+        "summary": "Installed NAT chain BOTTLE-SVC-BACKEND: 10.96.0.10:80 → [10.244.0.2:9001]",
+        "payload": {
+          "chain": "BOTTLE-SVC-BACKEND",
+          "clusterIP": "10.96.0.10",
+          "port": 80,
+          "commands": [
+            ["iptables", "-t", "nat", "-A", "BOTTLE-SERVICES", "-d", "10.96.0.10/32", "-p", "tcp", "--dport", "80", "-j", "BOTTLE-SVC-BACKEND"],
+            ["iptables", "-t", "nat", "-A", "BOTTLE-SVC-BACKEND", "-p", "tcp", "-j", "DNAT", "--to-destination", "10.244.0.2:9001"]
+          ]
+        }
+      },
+      {
+        "id": 110,
+        "traceId": "services/default/backend#svc-backend-01",
+        "traceResource": "services/default/backend",
+        "timestamp": 1734250010450,
+        "from": "client",
+        "to": "dns",
+        "action": "DNS_LOOKUP",
+        "resource": "services/default/backend",
+        "summary": "Resolved backend.default.svc.bottle → 10.96.0.10",
+        "payload": { "query": "backend.default.svc.bottle", "answer": "10.96.0.10", "port": 1053 }
+      }
+    ]
+  },
+  {
+    "id": "pods/default/backend-1#pod-backend-01",
+    "title": "Pod default/backend-1",
+    "omitted": 0,
+    "steps": [
+      {
+        "id": 1,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001000,
+        "from": "client",
+        "to": "apiserver",
+        "action": "HTTP_CREATE_POD",
+        "resource": "pods/default/backend-1",
+        "summary": "POST /api/v1/namespaces/default/pods (backend-1)",
+        "payload": {
+          "typeMeta": { "kind": "Pod", "apiVersion": "v1" },
+          "metadata": { "name": "backend-1", "namespace": "default", "labels": { "app": "backend" } },
+          "spec": { "containers": [{ "name": "backend", "command": ["python3", "example/backend.py"] }] }
+        }
+      },
+      {
+        "id": 2,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001015,
+        "from": "apiserver",
+        "to": "kv",
+        "action": "KV_PUT",
+        "resource": "pods/default/backend-1",
+        "summary": "Committed /registry/pods/default/backend-1 (Pending) at revision 11",
+        "payload": { "key": "/registry/pods/default/backend-1", "revision": 11, "phase": "Pending" }
+      },
+      {
+        "id": 3,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001025,
+        "from": "kv",
+        "to": "watchhub",
+        "action": "WATCH_EMIT",
+        "resource": "pods/default/backend-1",
+        "summary": "Emitted ADDED event for /registry/pods/default/backend-1",
+        "payload": { "type": "ADDED", "key": "/registry/pods/default/backend-1", "revision": 11 }
+      },
+      {
+        "id": 4,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001035,
+        "from": "watchhub",
+        "to": "scheduler",
+        "action": "WATCH_NOTIFY",
+        "resource": "pods/default/backend-1",
+        "summary": "Delivered unscheduled Pod default/backend-1 to Scheduler",
+        "payload": { "pod": "default/backend-1", "nodeName": "" }
+      },
+      {
+        "id": 5,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001050,
+        "from": "scheduler",
+        "to": "apiserver",
+        "action": "BIND_POD",
+        "resource": "pods/default/backend-1",
+        "summary": "Filtered & scored nodes; bound backend-1 to worker-1",
+        "payload": { "pod": "default/backend-1", "nodeName": "worker-1", "score": 100 }
+      },
+      {
+        "id": 6,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001062,
+        "from": "apiserver",
+        "to": "kv",
+        "action": "KV_PUT",
+        "resource": "pods/default/backend-1",
+        "summary": "Updated /registry/pods/default/backend-1 (nodeName=worker-1) at revision 12",
+        "payload": { "key": "/registry/pods/default/backend-1", "revision": 12, "nodeName": "worker-1" }
+      },
+      {
+        "id": 7,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001070,
+        "from": "kv",
+        "to": "watchhub",
+        "action": "WATCH_EMIT",
+        "resource": "pods/default/backend-1",
+        "summary": "Emitted MODIFIED event for bound Pod default/backend-1",
+        "payload": { "type": "MODIFIED", "key": "/registry/pods/default/backend-1", "revision": 12 }
+      },
+      {
+        "id": 8,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001080,
+        "from": "watchhub",
+        "to": "worker",
+        "action": "WATCH_NOTIFY",
+        "resource": "pods/default/backend-1",
+        "summary": "Worker-1 received bound Pod default/backend-1",
+        "payload": { "pod": "default/backend-1", "command": ["python3", "example/backend.py"] }
+      },
+      {
+        "id": 9,
+        "traceId": "pods/default/backend-1#pod-backend-01",
+        "traceResource": "pods/default/backend-1",
+        "timestamp": 1734250001190,
+        "from": "worker",
+        "to": "apiserver",
+        "action": "POD_RUNNING",
+        "resource": "pods/default/backend-1",
+        "summary": "Started backend process; reported phase=Running podIP=10.244.0.2",
+        "payload": { "pod": "default/backend-1", "phase": "Running", "podIP": "10.244.0.2" }
+      }
+    ]
+  },
+  {
+    "id": "services/default/frontend#svc-frontend-01",
+    "title": "Service default/frontend",
+    "omitted": 0,
+    "steps": [
+      {
+        "id": 201,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020100,
+        "from": "client",
+        "to": "apiserver",
+        "action": "HTTP_CREATE_SERVICE",
+        "resource": "services/default/frontend",
+        "summary": "POST /api/v1/namespaces/default/services (frontend:80 → 8081)",
+        "payload": {
+          "typeMeta": { "kind": "Service", "apiVersion": "v1" },
+          "metadata": { "name": "frontend", "namespace": "default" },
+          "spec": { "selector": "app=frontend", "port": 80, "targetPort": 8081 }
+        }
+      },
+      {
+        "id": 202,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020115,
+        "from": "apiserver",
+        "to": "vip-allocator",
+        "action": "ALLOCATE_VIP",
+        "resource": "services/default/frontend",
+        "summary": "Allocated ClusterIP 10.96.0.11 from service CIDR",
+        "payload": { "service": "default/frontend", "clusterIP": "10.96.0.11" }
+      },
+      {
+        "id": 203,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020130,
+        "from": "apiserver",
+        "to": "kv",
+        "action": "KV_PUT",
+        "resource": "services/default/frontend",
+        "summary": "Committed /registry/services/default/frontend at revision 18",
+        "payload": { "key": "/registry/services/default/frontend", "revision": 18, "clusterIP": "10.96.0.11" }
+      },
+      {
+        "id": 204,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020140,
+        "from": "kv",
+        "to": "watchhub",
+        "action": "WATCH_EMIT",
+        "resource": "services/default/frontend",
+        "summary": "Emitted ADDED event for /registry/services/default/frontend",
+        "payload": { "type": "ADDED", "key": "/registry/services/default/frontend", "revision": 18 }
+      },
+      {
+        "id": 205,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020155,
+        "from": "watchhub",
+        "to": "endpoints-ctrl",
+        "action": "WATCH_NOTIFY",
+        "resource": "services/default/frontend",
+        "summary": "Reconciling Endpoints for selector app=frontend",
+        "payload": { "selector": "app=frontend", "service": "default/frontend" }
+      },
+      {
+        "id": 206,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020170,
+        "from": "endpoints-ctrl",
+        "to": "apiserver",
+        "action": "UPDATE_ENDPOINTS",
+        "resource": "endpoints/default/frontend",
+        "summary": "Reconciled Endpoints default/frontend → [10.244.0.3:8081]",
+        "payload": { "service": "default/frontend", "subsets": ["10.244.0.3:8081"] },
+        "related": ["pods/default/frontend-1#pod-frontend-01"]
+      },
+      {
+        "id": 207,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020185,
+        "from": "watchhub",
+        "to": "dns",
+        "action": "UPDATE_DNS",
+        "resource": "services/default/frontend",
+        "summary": "Registered frontend.default.svc.bottle → 10.96.0.11",
+        "payload": { "domain": "frontend.default.svc.bottle", "clusterIP": "10.96.0.11" }
+      },
+      {
+        "id": 208,
+        "traceId": "services/default/frontend#svc-frontend-01",
+        "traceResource": "services/default/frontend",
+        "timestamp": 1734250020200,
+        "from": "watchhub",
+        "to": "proxy",
+        "action": "WATCH_NOTIFY",
+        "resource": "services/default/frontend",
+        "summary": "Service Proxy received Service + Endpoints for default/frontend",
+        "payload": { "clusterIP": "10.96.0.11", "port": 80, "subsets": ["10.244.0.3:8081"] }
+      }
+    ]
+  },
+  {
+    "id": "pods/default/frontend-1#pod-frontend-01",
+    "title": "Pod default/frontend-1",
+    "omitted": 0,
+    "steps": [
+      {
+        "id": 11,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015000,
+        "from": "client",
+        "to": "apiserver",
+        "action": "HTTP_CREATE_POD",
+        "resource": "pods/default/frontend-1",
+        "summary": "POST /api/v1/namespaces/default/pods (frontend-1)",
+        "payload": {
+          "typeMeta": { "kind": "Pod", "apiVersion": "v1" },
+          "metadata": { "name": "frontend-1", "namespace": "default", "labels": { "app": "frontend" } },
+          "spec": { "containers": [{ "name": "frontend", "command": ["python3", "example/frontend.py"] }] }
+        }
+      },
+      {
+        "id": 12,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015020,
+        "from": "apiserver",
+        "to": "kv",
+        "action": "KV_PUT",
+        "resource": "pods/default/frontend-1",
+        "summary": "Committed /registry/pods/default/frontend-1 (Pending) at revision 16",
+        "payload": { "key": "/registry/pods/default/frontend-1", "revision": 16, "phase": "Pending" }
+      },
+      {
+        "id": 13,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015030,
+        "from": "kv",
+        "to": "watchhub",
+        "action": "WATCH_EMIT",
+        "resource": "pods/default/frontend-1",
+        "summary": "Emitted ADDED event for /registry/pods/default/frontend-1",
+        "payload": { "type": "ADDED", "key": "/registry/pods/default/frontend-1", "revision": 16 }
+      },
+      {
+        "id": 14,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015040,
+        "from": "watchhub",
+        "to": "scheduler",
+        "action": "WATCH_NOTIFY",
+        "resource": "pods/default/frontend-1",
+        "summary": "Delivered unscheduled Pod default/frontend-1 to Scheduler",
+        "payload": { "pod": "default/frontend-1" }
+      },
+      {
+        "id": 15,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015055,
+        "from": "scheduler",
+        "to": "apiserver",
+        "action": "BIND_POD",
+        "resource": "pods/default/frontend-1",
+        "summary": "Bound frontend-1 to worker-1",
+        "payload": { "pod": "default/frontend-1", "nodeName": "worker-1" }
+      },
+      {
+        "id": 16,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015075,
+        "from": "watchhub",
+        "to": "worker",
+        "action": "WATCH_NOTIFY",
+        "resource": "pods/default/frontend-1",
+        "summary": "Worker-1 received bound Pod default/frontend-1",
+        "payload": { "pod": "default/frontend-1", "command": ["python3", "example/frontend.py"] }
+      },
+      {
+        "id": 17,
+        "traceId": "pods/default/frontend-1#pod-frontend-01",
+        "traceResource": "pods/default/frontend-1",
+        "timestamp": 1734250015180,
+        "from": "worker",
+        "to": "apiserver",
+        "action": "POD_RUNNING",
+        "resource": "pods/default/frontend-1",
+        "summary": "Started frontend process; reported phase=Running podIP=10.244.0.3",
+        "payload": { "pod": "default/frontend-1", "phase": "Running", "podIP": "10.244.0.3" }
+      }
+    ]
+  }
+]

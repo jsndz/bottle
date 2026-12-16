@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bottle — Orchestration, from scratch.</title>
+<meta name="description" content="Bottle is an open-source orchestrator built from scratch in Go to explore how distributed systems deploy, coordinate, and route workloads across machines." />
+<link rel="icon" type="image/svg+xml" href="./logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./landing.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="frame nav-bar">
+    <a href="./index.html" class="brand">
+      <img src="./logo.svg" alt="Bottle logo" class="logo" />
+      <span>Bottle</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#top" class="is-current">Home</a>
+      <a href="./explorer.html">Flow Explorer</a>
+      <a href="https://github.com/jsndz/bottle" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- 1. Hero -->
+  <section class="section hero">
+    <div class="frame hero-grid">
+      <div class="hero-copy">
+        <p class="kicker">Built from scratch in Go · 3–20 machines</p>
+        <h1>Orchestration, from scratch.</h1>
+        <p class="lead">
+          Bottle is an open-source orchestrator built in Go to make distributed systems easy to see and understand—covering cluster state, scheduling, networking, and live flow tracing in one readable codebase.
+        </p>
+        <div class="actions">
+          <a href="#what-is-bottle" class="btn primary">Explore Bottle</a>
+          <a href="https://github.com/jsndz/bottle" target="_blank" rel="noopener" class="btn">View Source</a>
+        </div>
+      </div>
+
+      <figure class="hero-figure" aria-label="How Bottle coordinates a deployment">
+        <svg viewBox="0 0 540 350" class="schematic" role="img" aria-label="Deployment request flowing from CLI through the control plane to worker nodes">
+          <!-- Subtle horizontal guide lines -->
+          <line x1="20" y1="68" x2="520" y2="68" class="axis" />
+          <line x1="20" y1="210" x2="520" y2="210" class="axis" />
+
+          <!-- Flow paths -->
+          <path d="M 156 44 L 270 44 L 270 94" class="wire wire-accent" />
+          <path d="M 270 176 L 270 210" class="wire wire-accent" />
+          <path d="M 140 210 L 140 242" class="wire" />
+          <path d="M 400 210 L 400 242" class="wire" />
+          <path d="M 140 210 L 400 210" class="wire" />
+
+          <!-- Step 1: Deploy -->
+          <g transform="translate(20 22)">
+            <rect width="136" height="44" rx="5" class="box" />
+            <circle cx="16" cy="22" r="3.5" class="dot-accent" />
+            <text x="28" y="26" class="mono-sm">bottlectl apply</text>
+          </g>
+
+          <!-- Step 2: Control Plane -->
+          <g transform="translate(80 94)">
+            <rect width="380" height="82" rx="5" class="box box-focus" />
+            <text x="18" y="28" class="label-sm">CONTROL PLANE</text>
+            <text x="18" y="54" class="mono-md">Validate · Save State · Schedule</text>
+            <circle cx="358" cy="24" r="4" class="dot-accent" />
+          </g>
+
+          <!-- Step 3: Workers -->
+          <g transform="translate(30 242)">
+            <rect width="220" height="86" rx="5" class="box" />
+            <text x="16" y="26" class="label-sm">WORKER 01</text>
+            <text x="16" y="50" class="mono-sm">backend (Running)</text>
+            <text x="16" y="70" class="mono-xs">VIP 10.96.0.10 → 10.244.0.2</text>
+          </g>
+
+          <g transform="translate(290 242)">
+            <rect width="220" height="86" rx="5" class="box box-cyan" />
+            <text x="16" y="26" class="label-sm">WORKER 02</text>
+            <text x="16" y="50" class="mono-sm">frontend (Running)</text>
+            <text x="16" y="70" class="mono-xs">DNS frontend.default.svc.bottle</text>
+          </g>
+        </svg>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 2. What is Bottle? -->
+  <section id="what-is-bottle" class="section">
+    <div class="frame">
+      <div class="section-split">
+        <div class="section-copy">
+          <p class="kicker">What is Bottle?</p>
+          <h2>Everything in the open.</h2>
+          <p>
+            Most orchestrators are huge platforms that are hard to read end to end. Bottle builds the core ideas from scratch in Go: accepting a desired state, agreeing on it across nodes, placing workloads where they fit, and wiring up the network so services can find each other.
+          </p>
+          <p class="muted">
+            Every layer reacts to changes in real time—so instead of guessing what happens after you deploy, you can trace the entire flow from start to finish.
+          </p>
+        </div>
+
+        <div class="pillars-note">
+          <div class="note-item">
+            <span class="mono-tag">01 / SHARED STATE</span>
+            <p>Cluster state is stored in one ordered registry and streamed to every component as changes happen.</p>
+          </div>
+          <div class="note-item">
+            <span class="mono-tag">02 / SMART PLACEMENT</span>
+            <p>A scheduler picks the right machine for each workload, and workers launch it and report back.</p>
+          </div>
+          <div class="note-item">
+            <span class="mono-tag">03 / AUTOMATIC NETWORKING</span>
+            <p>Services get stable virtual addresses, internal DNS names, and automatic traffic routing.</p>
+          </div>
+        </div>
+      </div>
+
+      <figure class="system-figure" aria-label="How a deployment flows through Bottle in four steps">
+        <svg viewBox="0 0 1000 180" class="system-svg" role="img" aria-label="Four-step flow: Submit, Notify, Run, and Route">
+          <defs>
+            <marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c8f774" />
+            </marker>
+          </defs>
+
+          <!-- Connectors -->
+          <path d="M 236 90 L 266 90" class="wire wire-accent" marker-end="url(#sys-arrow)" />
+          <path d="M 488 90 L 518 90" class="wire wire-accent" marker-end="url(#sys-arrow)" />
+          <path d="M 740 90 L 770 90" class="wire wire-accent" marker-end="url(#sys-arrow)" />
+
+          <!-- 1. Submit -->
+          <g transform="translate(14 20)">
+            <rect width="222" height="140" rx="5" class="box" />
+            <text x="18" y="32" class="label-sm">01 · SUBMIT</text>
+            <text x="18" y="62" class="title-sm">You deploy an app</text>
+            <line x1="18" y1="80" x2="204" y2="80" class="axis" />
+            <text x="18" y="106" class="mono-xs">API Server checks it</text>
+            <text x="18" y="126" class="mono-xs">and saves cluster state</text>
+          </g>
+
+          <!-- 2. Notify -->
+          <g transform="translate(266 20)">
+            <rect width="222" height="140" rx="5" class="box box-cyan" />
+            <text x="18" y="32" class="label-sm">02 · NOTIFY</text>
+            <text x="18" y="62" class="title-sm">Watchers wake up</text>
+            <line x1="18" y1="80" x2="204" y2="80" class="axis" />
+            <text x="18" y="106" class="mono-xs">WatchHub broadcasts</text>
+            <text x="18" y="126" class="mono-xs">the change in real time</text>
+          </g>
+
+          <!-- 3. Run -->
+          <g transform="translate(518 20)">
+            <rect width="222" height="140" rx="5" class="box box-focus" />
+            <text x="18" y="32" class="label-sm">03 · RUN</text>
+            <text x="18" y="62" class="title-sm">A machine runs it</text>
+            <line x1="18" y1="80" x2="204" y2="80" class="axis" />
+            <text x="18" y="106" class="mono-xs">Scheduler picks a node</text>
+            <text x="18" y="126" class="mono-xs">Worker starts &amp; reports</text>
+          </g>
+
+          <!-- 4. Route -->
+          <g transform="translate(770 20)">
+            <rect width="216" height="140" rx="5" class="box" />
+            <text x="18" y="32" class="label-sm">04 · REACH</text>
+            <text x="18" y="62" class="title-sm">Traffic finds it</text>
+            <line x1="18" y1="80" x2="198" y2="80" class="axis" />
+            <text x="18" y="106" class="mono-xs">DNS &amp; Service VIP</text>
+            <text x="18" y="126" class="mono-xs">route requests to it</text>
+          </g>
+        </svg>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 3. Explore the internals -->
+  <section id="internals" class="section section-last">
+    <div class="frame">
+      <div class="internals-head">
+        <div>
+          <p class="kicker">Flow Explorer</p>
+          <h2>Explore the internals</h2>
+          <p class="muted internals-desc">
+            Replay a real captured deployment in the Flow Explorer. Watch each request move step by step—from the API server and storage to scheduling, DNS, and traffic routing.
+          </p>
+        </div>
+        <a href="./explorer.html" class="btn primary">Launch Flow Explorer</a>
+      </div>
+
+      <a href="./explorer.html" class="preview-window" aria-label="Launch Flow Explorer">
+        <div class="preview-chrome">
+          <div class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="mono-xs">bottle / flow-explorer — Service default/backend</span>
+          <span class="preview-cta">Open →</span>
+        </div>
+        <div class="preview-body">
+          <div class="preview-sidebar">
+            <span class="label-sm">RECORDED FLOWS</span>
+            <div class="preview-row is-selected">Service default/backend <span class="mono-xs">10 steps</span></div>
+            <div class="preview-row">Pod default/backend-1 <span class="mono-xs">9 steps</span></div>
+            <div class="preview-row">Service default/frontend <span class="mono-xs">8 steps</span></div>
+            <div class="preview-row">Pod default/frontend-1 <span class="mono-xs">7 steps</span></div>
+          </div>
+          <div class="preview-stage">
+            <svg viewBox="0 0 600 180" class="preview-svg" aria-hidden="true">
+              <path d="M 110 90 L 160 90" class="wire wire-accent" />
+              <path d="M 270 90 L 320 90" class="wire wire-accent" />
+              <path d="M 430 90 L 480 90" class="wire" />
+              <path d="M 375 62 L 375 34 L 480 34" class="wire" />
+              <path d="M 375 118 L 375 146 L 480 146" class="wire" />
+
+              <g transform="translate(16 64)"><rect width="94" height="52" rx="4" class="box" /><text x="12" y="30" class="mono-xs">API Client</text></g>
+              <g transform="translate(160 64)"><rect width="110" height="52" rx="4" class="box box-focus" /><text x="14" y="30" class="mono-xs">API Server</text></g>
+              <g transform="translate(320 64)"><rect width="110" height="52" rx="4" class="box box-cyan" /><text x="16" y="30" class="mono-xs">WatchHub</text></g>
+              <g transform="translate(480 12)"><rect width="104" height="44" rx="4" class="box" /><text x="14" y="26" class="mono-xs">Scheduler</text></g>
+              <g transform="translate(480 68)"><rect width="104" height="44" rx="4" class="box" /><text x="14" y="26" class="mono-xs">Endpoints</text></g>
+              <g transform="translate(480 124)"><rect width="104" height="44" rx="4" class="box" /><text x="14" y="26" class="mono-xs">DNS &amp; Proxy</text></g>
+            </svg>
+            <div class="preview-timeline">
+              <span class="mono-tag">STEP 04 / 10</span>
+              <span class="mono-xs">KV Store → WatchHub · Emitted ADDED event for /registry/services/default/backend</span>
+            </div>
+          </div>
+        </div>
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="frame footer-row">
+    <div class="footer-brand">
+      <img src="./logo.svg" alt="Bottle logo" class="logo-sm" />
+      <span>Bottle</span>
+    </div>
+    <nav class="nav-links" aria-label="Footer">
+      <a href="#top">Home</a>
+      <a href="./explorer.html">Flow Explorer</a>
+      <a href="https://github.com/jsndz/bottle" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

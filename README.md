@@ -73,7 +73,9 @@ go test ./...
 
 ## Documentation
 
-- [System Architecture](docs/architecture.md)
-- [Cluster Membership](docs/cluster.md)
-- [Finite State Machine](docs/FSM.md)
-- [RPC Layer](docs/rpc.md)
+Start with the [Bottle architecture](docs/architecture.md) for the path from an API request to a running process.
+
+- [API server](docs/apiserver/notes.md), [scheduler](docs/scheduler.md), and [worker](docs/worker.md)
+- [Controller runtime](docs/cr.md) and [service discovery](docs/network/flow.md)
+- [KV store](docs/mvcc_design.md), [watch](docs/watch/Watch.md), and [RPC](docs/rpc.md)
+- [Cluster membership](docs/cluster.md), [Raft and the state machine](docs/FSM.md), and [Kubernetes cluster layout](<docs/understanding k8s kluster on high level.md>)
