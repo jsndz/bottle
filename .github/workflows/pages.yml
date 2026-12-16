@@ -2,7 +2,7 @@ name: Deploy Bottle Demo to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
     paths:
       - "web/**"
       - ".github/workflows/pages.yml"
